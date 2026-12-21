@@ -1,5 +1,7 @@
 # ResearchFlow
 
+[![CI](https://github.com/anujxsrivastava/ResearchFlow/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/anujxsrivastava/ResearchFlow/actions/workflows/ci.yml)
+
 Explore a CSV locally, chart the results and check the numbers before exporting a report. ResearchFlow also includes a separate sports analytics pipeline that powers the [Asian Games dashboard](https://researchflow.yourentertainments10.workers.dev/).
 
 ## Try the CSV workspace
