@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — workspace: interactive charts and tables (2026-12-23)
+- Bar and line charts are drawn by the page from the same verified table (`plot` in the analysis view): hover or focus a bar for its exact value, click it (or press Enter) to select it and mark the same row in the table, "Order" (as listed / highest / lowest first), a Bars / Line / Table-only switch, and arrow keys along a line chart.
+- "Keep only <value>" on a selected bar of a grouped chart runs the existing typed filter ("only <column> is <value>"): a verified, undoable cleaning step, not a display trick.
+- Tables: click a heading to sort (numbers sort as numbers), search box on tables with more than 8 rows. Only the display order changes.
+- Fix: the tab bar no longer hides Predict and Report on wide screens (the spacer took the room).
+- SVG/PNG/PDF exports are unchanged; the heatmap stays a picture. Tests: `tests/unit/test_workspace_interactive.py`.
+
 ## Unreleased — Phase 4 follow-up (2026-11-15)
 - `sie research probe <url>...`: checks addresses against their host's robots.txt only (no page, no data) to vet a source before it is enabled; vetting list in `docs/FREE_SOURCE_CATALOGUE.md`.
 - A research report on a column summary no longer headlines a text-length statistic (default: count of values per column); a URL supplied by the person is no longer called a search lead. Docs record the 2026-11-14 live run and the current status.
