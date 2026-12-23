@@ -1,0 +1,101 @@
+"""First-time guidance on the workspace page: where to start, what to try when a request is not
+understood, plain-language upload errors. Needs Playwright and Chromium (CI sets REQUIRE_BROWSER=1)."""
+
+from __future__ import annotations
+
+import os
+import threading
+
+import pytest
+from test_workspace_core import SALES
+
+from sie.workspace_server import make_server
+
+REQUIRED = os.environ.get("REQUIRE_BROWSER") == "1"
+
+
+@pytest.fixture(scope="module")
+def browser():
+    try:
+        from playwright.sync_api import sync_playwright
+
+        p = sync_playwright().start()
+        try:
+            b = p.chromium.launch()
+        except Exception:  # noqa: BLE001
+            b = p.chromium.launch(channel="chrome")
+    except Exception as exc:  # noqa: BLE001
+        if REQUIRED:
+            pytest.fail(f"REQUIRE_BROWSER=1 but no browser is available: {exc}")
+        pytest.skip(f"no Playwright/Chromium: {exc}")
+    yield b
+    b.close()
+    p.stop()
+
+
+@pytest.fixture
+def page(browser, tmp_path):
+    server = make_server(0)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    pg = browser.new_page(viewport={"width": 1280, "height": 900})
+    pg.set_default_timeout(8000)
+    problems: list[str] = []
+    pg.on("pageerror", lambda e: problems.append(str(e)))
+    pg.on("console", lambda m: problems.append(m.text) if m.type in ("error", "warning") else None)
+    pg.goto(f"http://127.0.0.1:{server.server_address[1]}/")
+    pg.problems = problems  # type: ignore[attr-defined]
+    pg.csv = tmp_path / "sales.csv"  # type: ignore[attr-defined]
+    pg.csv.write_bytes(SALES)
+    yield pg
+    server.shutdown()
+    server.server_close()
+
+
+def _load(page):
+    page.set_input_files("#file", str(page.csv))
+    page.wait_for_selector("#guide")
+
+
+def test_three_starting_points_lead_to_the_right_place(page):
+    _load(page)
+    assert page.locator("#guide button[data-go]").count() == 3
+    page.click("#guide button[data-go=clean]")
+    assert page.locator("#p-clean").is_visible()
+    page.click("#t-overview")
+    page.click("#guide button[data-go=predict]")
+    assert page.locator("#p-predict").is_visible()
+    page.click("#t-overview")
+    page.click("#guide button[data-go=understand]")
+    assert page.locator("#p-overview").is_visible()
+    assert page.problems == []
+
+
+def test_a_request_that_is_not_understood_offers_requests_that_work(page):
+    _load(page)
+    page.fill("#ask", "banana smoothie please")
+    page.press("#ask", "Enter")
+    page.wait_for_selector("#answer .chip")
+    box = page.inner_text("#answer")
+    assert (
+        "Supported requests:" not in box.split("All the kinds")[0]
+    )  # the syntax list is folded away
+    chip = page.locator("#answer .chip").first
+    text = chip.inner_text()
+    chip.click()
+    page.wait_for_selector("#analyses article")
+    assert text in page.inner_text("#analyses")  # the suggested request really ran
+    assert page.problems == []
+
+
+def test_every_section_explains_itself_and_files_that_are_not_csv_are_explained(page):
+    _load(page)
+    for tab in ("overview", "clean", "explore", "predict", "report"):
+        page.click(f"#t-{tab}")
+        assert page.locator(f"#p-{tab} details.help").count() >= 1
+    page.locator("#t-overview").click()
+    page.evaluate(
+        """() => { const dt = new DataTransfer(); dt.items.add(new File(['x'], 'sales.xlsx'));
+        const i = document.getElementById('file'); i.files = dt.files; i.dispatchEvent(new Event('change')); }"""
+    )
+    page.wait_for_selector("#msg .msg.error")
+    assert "Save as" in page.inner_text("#msg") and "CSV" in page.inner_text("#msg")

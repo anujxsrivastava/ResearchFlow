@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — workspace: guided first use (2026-12-23)
+- Overview starts with "What do you want to do?": Understand my data / Clean it up (shows how many suggestions there are) / Predict something. Replaces the separate clean-up banner.
+- A request that is not understood now answers in one short sentence with up to five requests that fit your own columns (grouping columns with a few distinct values, measures that are not ids, not charts already on the Overview); the full syntax list is folded away. The empty Explore tab offers the same.
+- Every tab has a short "What is this?" in plain words.
+- Plain-language upload problems: Excel/JSON/PDF files are explained before sending ("save as CSV"), too-large and unreadable files say what to try, and a stopped tool says how to start it again.
+- The analysis view's `columns` now carry `distinct` and `non_null` (used to choose sensible suggestions).
+- Stacked on the interactive charts pull request. Tests: `tests/unit/test_workspace_guidance.py`.
+
 ## Unreleased — workspace: interactive charts and tables (2026-12-23)
 - Bar and line charts are drawn by the page from the same verified table (`plot` in the analysis view): hover or focus a bar for its exact value, click it (or press Enter) to select it and mark the same row in the table, "Order" (as listed / highest / lowest first), a Bars / Line / Table-only switch, and arrow keys along a line chart.
 - "Keep only <value>" on a selected bar of a grouped chart runs the existing typed filter ("only <column> is <value>"): a verified, undoable cleaning step, not a display trick.
