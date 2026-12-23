@@ -1,12 +1,45 @@
 # ResearchFlow
 
-**Product direction (2026-10-29):** ResearchFlow is evolving into a free-first research and visual data-analysis workspace, not a chat-window clone. Its primary screen should be a workspace of KPI cards, charts, tables, filters, data-quality notes and findings; natural language refines the analysis. The first complete generic journey is CSV upload → profiling → multiple charts → natural-language refinement → deterministic verification → export. See [WORKSPACE_PRODUCT_DIRECTION.md](docs/WORKSPACE_PRODUCT_DIRECTION.md).
+[![CI](https://github.com/anujxsrivastava/ResearchFlow/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/anujxsrivastava/ResearchFlow/actions/workflows/ci.yml)
 
-**Current status:** the existing main branch is primarily the Asian Games sports pipeline and fixed dashboard. The generic visual workspace and complete CSV-to-export journey are not yet complete. Web research is on draft PR #31; live-source end-to-end acceptance and target-Windows save/reuse remain unverified. Asian Games outputs remain a regression baseline.
+Explore a CSV locally, chart the results and check the numbers before exporting a report. ResearchFlow also includes a separate sports analytics pipeline that powers the [Asian Games dashboard](https://researchflow.yourentertainments10.workers.dev/).
+
+## Try the CSV workspace
+
+Use Python 3.11 or newer. From the repository root, activate a virtual environment and run
+
+```bash
+python -m pip install -e .
+sie workspace serve
+```
+
+Open [127.0.0.1:8765](http://127.0.0.1:8765/) and load a CSV. To try a small example, save the following as `orders.csv`.
+
+```csv
+order_id,region,amount
+A101,North,120
+A102,South,90
+A103,North,80
+A104,South,60
+```
+
+Group by region and sum the amount column. You should get **North 200** and **South 150**. Use the region filter to check one group at a time. You can export a chart as PNG or a report as PDF.
+
+### Run a repeatable analysis
+
+```bash
+sie workspace run orders.csv --out results
+```
+
+The CLI checks each analysis independently. Exit code `0` means all analyses passed. Code `3` means at least one analysis failed or could not run and was left out of the export. The CLI keeps a local copy of the input under `DATA_DIR/uploads`.
+
+- [Workspace CLI](src/sie/workspace_cli.py) and [analysis engine](src/sie/workspace/)
+- [Product roadmap](docs/WORKSPACE_PRODUCT_DIRECTION.md) for planned work
+- [Sports pipeline setup and tests](#run-it) for the separate dashboard
 
 ---
 
-## Original sports-engine overview (implementation context)
+## Sports analytics pipeline
 
 ResearchFlow is being built as a **competition-agnostic sports research and intelligence engine**: it collects official multi-sport results, stores them as clean event-level data, runs deterministic analytics and shows the findings on a dashboard.
 
