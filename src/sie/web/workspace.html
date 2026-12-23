@@ -53,6 +53,12 @@ input[type=text]{width:100%}input.narrow{width:14rem}
 .cards .card{padding:12px 14px}.cards .v{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,26rem),1fr));gap:14px}
 .an img{max-width:100%;height:auto;display:block}
+.guide3{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:12px;margin:8px 0 10px}
+button.gbtn{display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start;text-align:left;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--card);box-shadow:var(--sh);transition:border-color .15s,transform .15s}
+button.gbtn:hover{border-color:var(--brand);filter:none;transform:translateY(-1px)}button.gbtn b{display:block;font-size:16px}button.gbtn span{display:block}
+button.gbtn span{display:block;font-weight:400;color:var(--mut);font-size:13px;margin-top:3px}
+details.help{margin:-2px 0 8px;font-size:13px;color:var(--mut)}details.help summary{cursor:pointer;display:inline-block}details.help p{margin:4px 0 0;max-width:60rem}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}button.chip{border-radius:999px;padding:4px 12px;font-weight:500;font-size:13px;background:var(--soft);border-color:var(--brand);color:var(--brand)}
 .chart{position:relative}.chartbar{margin:2px 0 6px}
 button.seg{padding:3px 10px;font-weight:500;font-size:13px}button.seg[aria-pressed=true]{background:var(--soft);border-color:var(--brand);color:var(--brand)}
 .chartbar select{padding:3px 8px;font-size:13px}
@@ -125,9 +131,21 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
   <div id="answer" role="status" aria-live="polite"></div>
 
   <section id="p-overview" role="tabpanel" aria-labelledby="t-overview">
-    <div id="nudge" class="msg ask" hidden></div>
-    <div class="panel"><h2>Key figures</h2><div id="cards" class="cards"></div></div>
-    <div class="panel"><h2>Findings and data quality</h2><ul id="findings" class="flat"></ul></div>
+    <div id="guide" class="panel" role="group" aria-labelledby="guide-h">
+      <h2 id="guide-h">What do you want to do?</h2>
+      <div class="guide3">
+        <button type="button" class="gbtn" data-go="understand"><b>Understand my data</b><span>See the key figures, what is missing and the main charts.</span></button>
+        <button type="button" class="gbtn" data-go="clean"><b>Clean it up</b><span id="gclean">Fix blanks, repeats and text that should be numbers.</span></button>
+        <button type="button" class="gbtn" data-go="predict"><b>Predict something</b><span>Test simple models and see how far to trust them.</span></button>
+      </div>
+      <p class="mut sm">Or type a question in the bar above, for example "Count by region". Nothing is ever changed without your approval.</p>
+    </div>
+    <div class="panel" id="figs" tabindex="-1"><h2>Key figures</h2>
+      <details class="help"><summary>What is this?</summary><p>The main numbers about your file at a glance: how many rows and columns, how much is empty, and simple averages.</p></details>
+      <div id="cards" class="cards"></div></div>
+    <div class="panel"><h2>Findings and data quality</h2>
+      <details class="help"><summary>What is this?</summary><p>Things the tool noticed that change how much you can trust a result, such as many empty cells or a column that mixes numbers and words. Warnings are in colour.</p></details>
+      <ul id="findings" class="flat"></ul></div>
     <h2>Charts and tables from your data</h2>
     <div id="starter" class="grid"></div>
   </section>
@@ -135,6 +153,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
   <section id="p-clean" role="tabpanel" aria-labelledby="t-clean" hidden>
     <div class="panel">
       <h2>Clean your data</h2>
+      <details class="help"><summary>What is this?</summary><p>Real files are messy: blanks, repeated rows, numbers stored as text. Here the tool suggests fixes. Nothing changes until you press Apply, each step can be undone, and the original data is never touched.</p></details>
       <p id="cleannote" class="mut sm"></p>
       <div id="cleanmsg" role="status" aria-live="polite"></div>
       <div id="cleanstate" aria-live="polite"></div>
@@ -177,8 +196,9 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
 
   <section id="p-explore" role="tabpanel" aria-labelledby="t-explore" hidden>
     <div class="row"><h2 class="grow">Your results</h2><button id="clearres" type="button" hidden>Clear all results</button></div>
+    <details class="help"><summary>What is this?</summary><p>Ask a question about your data in plain words using the bar at the top. The answer is a chart and a table, and every number is checked a second way before it is shown.</p></details>
     <p class="mut sm">Newest first. Supported: Compare / Sum / Average / Median / Minimum / Maximum &lt;measure&gt; by &lt;column&gt;; Trend of &lt;measure&gt; by day, month, quarter or year; Top &lt;N&gt; &lt;column&gt; by &lt;measure&gt;; Count by &lt;column&gt;; Rate of &lt;0/1 column&gt; by &lt;column&gt;; Show as bar, line or table; only / exclude filters. "Compare" means the sum. Joins are not supported.</p>
-    <div id="none" class="msg" hidden>Nothing asked yet. Type a request in the bar above.</div>
+    <div id="none" class="msg" hidden>Nothing asked yet. Type a request in the bar above, or try:<div id="nonechips"></div></div>
     <div id="analyses" class="grid"></div>
     <details class="panel"><summary>Request history</summary><ol id="history" class="mut sm"></ol></details>
   </section>
@@ -186,6 +206,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
   <section id="p-predict" role="tabpanel" aria-labelledby="t-predict" hidden>
     <div class="panel">
       <h2>Predict something or find groups</h2>
+      <details class="help"><summary>What is this?</summary><p>Choose a column and the tool tests a few simple models on rows they have not seen. The scores are honest estimates, not promises: a model that barely beats guessing is reported as such.</p></details>
       <p class="mut sm">Pick the column you want to predict. The tool chooses classification or regression from the data, leaves out columns that would be cheating (identifiers, copies of the target), compares simple models on rows they did not see, and says how far to trust the result. With no target it looks for groups of similar rows.</p>
       <form id="modelform" class="row" autocomplete="off">
         <label class="sr" for="mtarget">Column to predict</label>
@@ -202,6 +223,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
   <section id="p-report" role="tabpanel" aria-labelledby="t-report" hidden>
     <div class="panel">
       <h2>Report</h2>
+      <details class="help"><summary>What is this?</summary><p>A file to keep or send. It holds only the results that passed the independent check, together with the cleaning steps you approved.</p></details>
       <p class="mut sm">Only results that passed the independent check are included.</p>
       <div class="row"><a class="btn primary" href="/api/export/report.html" download>Download report (HTML)</a> <a class="btn" href="/api/export/report.pdf" download>Download report (PDF)</a></div>
     </div>
@@ -561,20 +583,14 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
     var mine = state.analyses.filter(function (a) { return a.origin === "asked"; }).reverse();
     mine.forEach(function (a) { asked.appendChild(renderAnalysis(a, true)); });
     $("none").hidden = mine.length > 0 || state.models.length > 0;
+    var nc = $("nonechips"); clear(nc); if (!$("none").hidden) nc.appendChild(chipRow(suggestRequests()));
     $("clearres").hidden = !(mine.length || state.models.length);
     var h = $("history"); clear(h);
     state.steps.slice().reverse().forEach(function (s) { if (!s.auto) h.appendChild(el("li", { text: s.request + " - " + s.kind.replace(/_/g, " ") + ": " + s.message })); });
     renderCleaning(state.cleaning, state.columns);
     renderModels(state.models, state.columns);
-    var nudge = $("nudge"), n = state.cleaning.suggestions.filter(function (x) { return !skipped[x.id]; }).length;
-    nudge.hidden = !n;
-    clear(nudge);
-    if (n) {
-      var go = el("button", { type: "button", text: "Review the suggestions" });
-      go.addEventListener("click", function () { showTab("clean"); });
-      nudge.appendChild(el("span", { text: n + " clean-up suggestion" + (n === 1 ? "" : "s") + " from the data. Nothing is changed until you approve it. " }));
-      nudge.appendChild(go);
-    }
+    var n = state.cleaning.suggestions.filter(function (x) { return !skipped[x.id]; }).length;
+    $("gclean").textContent = n ? n + " suggestion" + (n === 1 ? "" : "s") + " from your data: blanks, repeats, odd values. You approve each one." : "No problems found by the automatic checks. You can still fix things yourself.";
     var ex = $("exports"); clear(ex);
     state.analyses.forEach(function (a) {
       if (!a.exportable) { ex.appendChild(el("p", { "class": "mut sm", text: a.id + " " + a.title + ": not included (" + (a.reason || "not verified") + ")" })); return; }
@@ -674,7 +690,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
     var removes = step.op === "drop_missing_rows" || step.op === "drop_column" || step.op === "remove_duplicates" || step.op === "remove_outliers";
     if (removes && !window.confirm("This removes data from the working copy (your file is not changed, and you can undo it). Continue?")) return;
     say("", "", "cleanmsg"); say("", "", "cleanformmsg");
-    api("POST", "/api/clean", JSON.stringify({ step: step }), JSONH).then(function (r) { cleanResult(r, where); }).catch(function () { say("error", "The server did not answer.", where); });
+    api("POST", "/api/clean", JSON.stringify({ step: step }), JSONH).then(function (r) { cleanResult(r, where); }).catch(function () { say("error", "The tool stopped answering. If you closed the window that runs it, start it again (sie workspace serve) and reload this page.", where); });
   }
   function renderCleaning(c, columns) {
     $("cleannote").textContent = c.note;
@@ -710,8 +726,57 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
   }
 
   // ---- asking ---------------------------------------------------------------------------------
+  // ---- guidance: where to start, and what to try when a request is not understood -------------
+  document.querySelector("#guide").addEventListener("click", function (e) {
+    var b = e.target.closest("button[data-go]"); if (!b) return;
+    var go = b.getAttribute("data-go");
+    if (go === "understand") { var f = $("figs"); f.scrollIntoView({ block: "start" }); f.focus({ preventScroll: true }); } else showTab(go);
+  });
+  function suggestRequests() {
+    var cols = (last && last.columns) || [], rows = (last && last.source.rows) || 0, out = [];
+    function ofType(t) { return cols.filter(function (c) { return t.indexOf(c.type) >= 0; }); }
+    // measures: numbers that are not ids, the most varied first; groups: a few distinct words, not free text
+    var nums = ofType(["integer", "decimal"]).filter(function (c) { return !/id$/i.test(c.name) && c.distinct < c.non_null; })
+      .sort(function (x, y) { return y.distinct - x.distinct; });
+    var cats = ofType(["text"]).filter(function (c) { return c.distinct >= 2 && c.distinct <= 30 && c.distinct <= rows / 2; });
+    var dates = ofType(["date", "datetime"]);
+    var shown = {}; ((last && last.analyses) || []).forEach(function (a) { shown[a.title] = 1; });
+    var wide = cats.filter(function (c) { return c.distinct > 5; });
+    if (nums[0] && cats[0]) out.push("Average " + nums[0].name + " by " + cats[0].name);
+    if (nums[0] && wide[0]) out.push("Top 5 " + wide[0].name + " by " + nums[0].name);
+    if (nums[0] && dates[0]) out.push("Trend of " + nums[0].name + " by month");
+    if (nums[1] && cats[0]) out.push("Average " + nums[1].name + " by " + cats[0].name);
+    if (nums[0] && cats[1]) out.push("Median " + nums[0].name + " by " + cats[1].name);
+    cats.slice(0, 3).forEach(function (c) { out.push("Count by " + c.name); });
+    cats.slice(0, 3).forEach(function (c) { if (nums[0]) out.push("Compare " + nums[0].name + " by " + c.name); });
+    // a request whose chart is already on the Overview would only point back to it
+    return out.filter(function (t) {
+      var m = /^Count by (.+)$/.exec(t), c = /^Compare (.+) by (.+)$/.exec(t);
+      return !(m && shown["Number of rows by " + m[1]]) && !(c && shown["Sum of " + c[1] + " by " + c[2]]);
+    }).slice(0, 5);
+  }
+  function chipRow(list) {
+    var row = el("div", { "class": "chips" });
+    list.forEach(function (t) {
+      var b = el("button", { type: "button", "class": "chip", text: t });
+      b.addEventListener("click", function () { ask(t); });
+      row.appendChild(b);
+    });
+    return row;
+  }
+  function unsupportedBox(step) {
+    var cut = step.message.indexOf("Supported requests:");
+    var head = cut > 0 ? step.message.slice(0, cut).trim() : step.message;
+    var m = el("div", { "class": "msg error fade" }, [el("div", { text: head })]);
+    var tries = suggestRequests();
+    if (tries.length) { m.appendChild(el("div", { "class": "sm", text: "Try one of these on your data:" })); m.appendChild(chipRow(tries)); }
+    if (cut > 0) m.appendChild(el("details", { "class": "help" }, [el("summary", { text: "All the kinds of request I understand" }), el("p", { text: step.message.slice(cut) })]));
+    return m;
+  }
+
   function showStep(step) {
     var box = $("answer"); clear(box);
+    if (step.kind === "unsupported") { box.appendChild(unsupportedBox(step)); return; }
     var kind = step.kind === "plan" || step.kind === "chart_change" || step.kind === "already_shown" || step.kind === "clean" || step.kind === "clean_undo" || step.kind === "model" || step.kind === "removed" || step.kind === "cleared" ? "ok" : step.kind === "clarification" ? "ask" : "error";
     var m = el("div", { "class": "msg " + kind + " fade" }, [el("div", { text: step.message })]);
     (step.notes || []).forEach(function (n) { m.appendChild(el("div", { "class": "mut sm", text: n })); });
@@ -750,7 +815,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
         var first = document.querySelector("#analyses article");
         if (first) { first.classList.add("hl"); first.scrollIntoView({ block: "nearest" }); }
       } else if (s.kind === "clean") { showTab("clean"); }
-    }).catch(function () { say("error", "The server did not answer."); });
+    }).catch(function () { say("error", "The tool stopped answering. If you closed the window that runs it, start it again (sie workspace serve) and reload this page."); });
   }
   function removeResult(id) {
     api("POST", "/api/remove", JSON.stringify({ id: id }), JSONH).then(function (r) {
@@ -781,18 +846,27 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
       box.appendChild(el("div", { "class": "msg " + (step.model || step.kind === "model" || step.kind === "already_shown" ? "ok" : "error") + " fade", text: step.message }));
       renderAll(r.json.state);
       if (step.model) { var n = document.querySelector('#models article[data-id="' + step.model.id + '"]'); if (n) { n.classList.add("hl"); n.scrollIntoView({ block: "nearest" }); } }
-    }).catch(function () { clear(box); say("error", "The server did not answer.", "modelmsg"); });
+    }).catch(function () { clear(box); say("error", "The tool stopped answering. If you closed the window that runs it, start it again (sie workspace serve) and reload this page.", "modelmsg"); });
   });
 
   // ---- loading a file or an example -----------------------------------------------------------
   function loaded(r) {
-    if (!r.ok) { say("error", r.json.error || "The upload failed."); return; }
+    if (!r.ok) {
+      var why = r.json.error || "The upload failed.";
+      if (r.status === 413) why = "This file is bigger than the tool can read. Try a smaller export, or the first part of the file. (" + why + ")";
+      else if (r.status === 422) why += " Check that it is a plain CSV (comma-separated text) with a header row.";
+      say("error", why); return;
+    }
     say("ok", "Loaded."); $("answer").textContent = ""; skipped = {}; renderAll(r.json); showTab("overview");
   }
   function upload(f) {
     if (!f) return;
+    if (/\.(xlsx?|json|pdf|docx?|zip|png|jpe?g)$/i.test(f.name)) {
+      say("error", "This tool reads CSV files, and \"" + f.name + "\" is not one. In Excel or Google Sheets choose File > Save as / Download > CSV, then drop that file here.");
+      return;
+    }
     say("", "Reading " + f.name + "...");
-    api("POST", "/api/upload?name=" + encodeURIComponent(f.name), f, { "Content-Type": "application/octet-stream" }).then(loaded).catch(function () { say("error", "The server did not answer."); });
+    api("POST", "/api/upload?name=" + encodeURIComponent(f.name), f, { "Content-Type": "application/octet-stream" }).then(loaded).catch(function () { say("error", "The tool stopped answering. If you closed the window that runs it, start it again (sie workspace serve) and reload this page."); });
   }
   $("file").addEventListener("change", function () { var f = this.files[0]; this.value = ""; upload(f); });
   var drop = $("drop");
@@ -814,7 +888,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
       var b = el("button", { type: "button", "class": "sample card" }, [el("b", { text: s.title }), el("span", { text: s.blurb })]);
       b.addEventListener("click", function () {
         say("", "Opening " + s.title + "...");
-        api("POST", "/api/sample", JSON.stringify({ name: s.id }), JSONH).then(loaded).catch(function () { say("error", "The server did not answer."); });
+        api("POST", "/api/sample", JSON.stringify({ name: s.id }), JSONH).then(loaded).catch(function () { say("error", "The tool stopped answering. If you closed the window that runs it, start it again (sie workspace serve) and reload this page."); });
       });
       box.appendChild(b);
     });

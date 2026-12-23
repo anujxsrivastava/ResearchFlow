@@ -234,7 +234,10 @@ def session_view(session: Session) -> dict[str, Any]:
             "columns": ws.profile.columns,
         },
         "sample": sample_view(ws.sample),
-        "columns": [{"name": c.name, "type": c.type} for c in ws.profile.column_profiles],
+        "columns": [
+            {"name": c.name, "type": c.type, "distinct": c.distinct, "non_null": c.non_null}
+            for c in ws.profile.column_profiles
+        ],
         "cards": [
             {"id": c.id, "label": c.label, "value": c.value, "detail": c.detail}
             for c in ws.cards
