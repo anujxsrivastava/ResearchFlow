@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from sie.workspace.charts import themed
+from sie.workspace.charts import MAX_BARS, MAX_POINTS, _number, display_number, themed
 from sie.workspace.modeling import ModelReport, shown_number
 from sie.workspace.models import AnalysisItem
 from sie.workspace.report import _cell, svg_data_uri
@@ -25,6 +25,39 @@ def _table(item: AnalysisItem) -> dict[str, Any]:
         "rows": rows,
         "total_rows": len(frame),
         "truncated": len(frame) > VIEW_ROWS,
+    }
+
+
+def _group_column(spec: dict[str, Any]) -> str | None:
+    """The data column a grouped result is split by (what a click on one group may keep), if there is one."""
+    column = spec.get("column") if spec.get("op") == "value_counts" else spec.get("by")
+    return column if isinstance(column, str) else None
+
+
+def _plot(item: AnalysisItem) -> dict[str, Any] | None:
+    """The numbers a bar or line chart draws, read from the same table and columns as the picture.
+
+    The page draws its interactive chart from these, so hovering shows exactly the figure in the table.
+    ``None`` when the picture itself is not a chart (a table-only result, a heatmap, too many points).
+    """
+    p = item.planned
+    if p.chart not in ("bar", "line") or not p.x or not p.y:
+        return None
+    frame = item.result.table
+    if p.x not in frame.columns or p.y not in frame.columns:
+        return None
+    limit = MAX_BARS if p.chart == "bar" else MAX_POINTS
+    if p.chart == "line" and len(frame) > limit:
+        return None
+    shown = frame.head(limit)
+    return {
+        "kind": p.chart,
+        "x": p.x,
+        "y": p.y,
+        "labels": [str(v) for v in shown[p.x].tolist()],
+        "values": [_number(v) for v in shown[p.y].tolist()],
+        "shown": ["" if _number(v) is None else display_number(v) for v in shown[p.y].tolist()],
+        "total_rows": len(frame),
     }
 
 
@@ -48,6 +81,8 @@ def analysis_view(item: AnalysisItem, *, origin: str, request: str | None = None
         view["table"] = _table(item)
         view["result_sha256"] = item.result.provenance.result_sha256
         view["warnings"] = [str(w) for w in item.result.warnings]
+        view["plot"] = _plot(item)
+        view["group_column"] = _group_column(view["spec"]) if p.chart == "bar" else None
         if item.svg:
             view["image"] = svg_data_uri(item.svg)
             # fixed-look copies for the page's own light/dark switch (an image sees only the system theme)

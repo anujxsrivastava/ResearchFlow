@@ -25,7 +25,10 @@ def browser():
         from playwright.sync_api import sync_playwright
 
         p = sync_playwright().start()
-        b = p.chromium.launch()
+        try:
+            b = p.chromium.launch()
+        except Exception:  # noqa: BLE001  no bundled Chromium: use an installed Chrome if there is one
+            b = p.chromium.launch(channel="chrome")
     except Exception as exc:  # noqa: BLE001
         if REQUIRED:
             pytest.fail(f"REQUIRE_BROWSER=1 but no browser is available: {exc}")
