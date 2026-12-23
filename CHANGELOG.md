@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — Phase 4 follow-up (2026-11-15)
+- A research report on a column summary no longer headlines a text-length statistic (default: count of values per column); a URL supplied by the person is no longer called a search lead. Docs record the 2026-11-14 live run and the current status.
+
 ## Unreleased — workspace page redesign (2026-11-14)
 - Page rewritten: tabs Overview · Clean · Explore · Predict · Report, theme toggle (light/dark), sticky "Ask" bar, newest answers on top.
 - Start screen with drag-and-drop upload and three small sample datasets (clearly labelled made-up data): `GET /api/samples`, `POST /api/sample`.
