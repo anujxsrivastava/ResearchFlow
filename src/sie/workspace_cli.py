@@ -63,15 +63,60 @@ def run_cmd(
         raise typer.Exit(code=3)
 
 
+def _in_use(port: int) -> bool:
+    """True when something already listens on this port (a bind alone can succeed on Windows)."""
+    import socket
+
+    with socket.socket() as probe:
+        probe.settimeout(0.3)
+        return probe.connect_ex(("127.0.0.1", port)) == 0
+
+
+def bind_server(port: int, tries: int = 10):
+    """Listen on ``port``; if it is busy, take the next free one (up to ``tries`` ports on).
+
+    A port given as 0 means "any free port" and is never retried. Returns the server.
+    """
+    from sie.workspace_server import make_server
+
+    last: OSError | None = None
+    for candidate in [port] if port == 0 else range(port, min(port + tries, 65536)):
+        if candidate and _in_use(candidate):
+            last = OSError(f"port {candidate} is in use")
+            continue
+        try:
+            return make_server(candidate)
+        except OSError as exc:  # port busy, usually another copy of the workspace
+            last = exc
+    raise _fail(
+        f"No free port from {port} to {port + tries - 1} ({last}). "
+        "Close the other copy of the workspace, or choose a port with --port.",
+        1,
+    )
+
+
 @workspace_app.command("serve")
 def serve_cmd(
     port: int = typer.Option(8765, min=0, max=65535, help="Port on 127.0.0.1 (0 = any free port)"),
+    open_browser: bool = typer.Option(
+        True, "--open/--no-open", help="Open the page in your browser when it is ready"
+    ),
 ) -> None:
     """Serve the workspace page on this computer only (127.0.0.1). Data stays in memory."""
-    from sie.workspace_server import LOOPBACK, make_server
+    from sie.workspace_server import LOOPBACK
 
-    server = make_server(port)
-    typer.echo(f"Workspace on http://{LOOPBACK}:{server.server_address[1]}/  (Ctrl+C to stop)")
+    server = bind_server(port)
+    chosen = server.server_address[1]
+    url = f"http://{LOOPBACK}:{chosen}/"
+    if port and chosen != port:
+        typer.echo(f"Port {port} is busy (another copy may be running); using {chosen}.")
+    typer.echo(f"Workspace on {url}  (Ctrl+C to stop)")
+    if open_browser:
+        import threading
+        import webbrowser
+
+        # after serving starts, so the browser never meets a closed port
+        threading.Timer(0.5, lambda: webbrowser.open(url)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -4,16 +4,30 @@
 
 Explore a CSV locally, chart the results and check the numbers before exporting a report. ResearchFlow also includes a separate sports analytics pipeline that powers the [Asian Games dashboard](https://researchflow.yourentertainments10.workers.dev/).
 
-## Try the CSV workspace
+## Quickstart: the CSV workspace in 5 minutes
 
-Use Python 3.11 or newer. From the repository root, activate a virtual environment and run
+You need [Python 3.11 or newer](https://www.python.org/downloads/) (on Windows tick **Add python.exe to PATH** in the installer) and internet once, for the first set-up. Your files never leave your computer: the page runs on `127.0.0.1` only and keeps your data in memory.
 
-```bash
-python -m pip install -e .
-sie workspace serve
-```
+**1. Start it**
 
-Open [127.0.0.1:8765](http://127.0.0.1:8765/) and load a CSV. To try a small example, save the following as `orders.csv`.
+| You use | Do this |
+| --- | --- |
+| Windows | Double-click `Start-Workspace.bat` |
+| Mac | Double-click `start-workspace.command` (first time: right-click, Open) |
+| Linux | Run `./start-workspace.sh` |
+| Any system, by hand | `python -m pip install -e ".[modeling]"` then `sie workspace serve` |
+
+The first start sets itself up (a few minutes). Later starts take seconds. Your browser opens the page by itself; if not, open [127.0.0.1:8765](http://127.0.0.1:8765/). If that port is busy the next free one is used and printed in the window.
+
+**2. Load data.** Drop a CSV on the page, or press one of the example buttons. Excel file? In Excel choose Save as, then CSV.
+
+**3. Pick what you want to do.** *Understand my data* shows key figures, findings and charts. *Clean it up* lists suggestions (blank cells, repeated rows, numbers stored as text) that change nothing until you press Apply, and each can be undone. *Predict something* tests simple models and tells you honestly how far to trust them.
+
+**4. Ask in plain words** in the bar at the top, for example `Average amount by region` or `Top 5 product by revenue`. If a request is not understood you get requests that fit your own columns to click.
+
+**5. Explore and keep.** Hover a bar for its exact value, click it to select it (or choose **Keep only** to filter the data to it), click table headings to sort, type in a table's search box. Export a chart as SVG or PNG and the checked results as CSV, XLSX or PDF.
+
+To try it with something tiny, save this as `orders.csv`:
 
 ```csv
 order_id,region,amount
@@ -23,7 +37,17 @@ A103,North,80
 A104,South,60
 ```
 
-Group by region and sum the amount column. You should get **North 200** and **South 150**. Use the region filter to check one group at a time. You can export a chart as PNG or a report as PDF.
+Ask `Compare amount by region`: you should get **North 200** and **South 150**.
+
+**If something goes wrong**
+
+| You see | What to do |
+| --- | --- |
+| "Python 3.11 or newer is needed" | Install it from python.org, then start again |
+| Windows: `WinError 32` while installing | A copy of the workspace is still running. Press Ctrl+C in its window (or close it), then retry |
+| "Port 8765 is busy" | Fine: the next free port is used; use the address printed in the window |
+| "This tool reads CSV files" | Save the spreadsheet as CSV first |
+| The page says the tool stopped answering | The window running it was closed. Start it again and reload the page |
 
 ### Run a repeatable analysis
 

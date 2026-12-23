@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — workspace: one-click start and quickstart (2026-12-23)
+- `Start-Workspace.bat`, `start-workspace.command`, `start-workspace.sh`: find Python 3.11+, create `.venv` and install on first run, then start the workspace. The Unix script was run from a clean copy through to the page answering; the Windows file has not been run on Windows yet.
+- `sie workspace serve` opens the browser by itself (`--no-open` to stop that) and uses the next free port if 8765 is busy (checked by connecting, because a bind alone can succeed on Windows).
+- README: "Quickstart in 5 minutes" and a short troubleshooting table.
+- `.gitattributes`: `.bat` stays CRLF, `.sh`/`.command` stay LF. Tests: `tests/unit/test_workspace_launch.py`.
+
 ## Unreleased — workspace: guided first use (2026-12-23)
 - Overview starts with "What do you want to do?": Understand my data / Clean it up (shows how many suggestions there are) / Predict something. Replaces the separate clean-up banner.
 - A request that is not understood now answers in one short sentence with up to five requests that fit your own columns (grouping columns with a few distinct values, measures that are not ids, not charts already on the Overview); the full syntax list is folded away. The empty Explore tab offers the same.
