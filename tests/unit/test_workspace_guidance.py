@@ -99,3 +99,50 @@ def test_every_section_explains_itself_and_files_that_are_not_csv_are_explained(
     )
     page.wait_for_selector("#msg .msg.error")
     assert "Save as" in page.inner_text("#msg") and "CSV" in page.inner_text("#msg")
+
+
+# a tiny export with many columns that are completely empty (like a real parts-system dump)
+TINY = (
+    "part_id,qty,name," + ",".join(f"empty{i}" for i in range(8)) + "\n"
+    "A1,1,cap hub," + ",".join([""] * 8) + "\n"
+    "B2,1,spark plug," + ",".join([""] * 8) + "\n"
+).encode()
+
+
+def test_many_suggestions_can_be_applied_and_undone_together(page):
+    dialogs: list[str] = []
+    page.on("dialog", lambda d: (dialogs.append(d.message), d.accept()))
+    page.csv.write_bytes(TINY)
+    _load(page)
+    page.click("#t-clean")
+    page.get_by_role("button", name="Apply all").click()
+    page.wait_for_function(
+        "() => document.querySelector('#cleanmsg').textContent.includes('suggestions applied')"
+    )
+    assert len(dialogs) == 1  # one question for the whole batch, not one per column
+    assert "8 of 8" in page.inner_text("#cleanmsg")
+    assert page.locator("#cleanstate ol li").count() == 8
+    page.get_by_role("button", name="Undo the last 8 steps together").click()
+    page.wait_for_function("() => document.querySelectorAll('#cleanstate ol li').length === 0")
+    assert page.problems == []
+
+
+def test_a_file_too_small_to_model_says_so_before_you_press_the_button(page):
+    page.csv.write_bytes(TINY)
+    _load(page)
+    page.click("#t-predict")
+    assert "at least 20 rows" in page.inner_text("#mfew")
+    assert page.locator("#mgo").is_disabled()
+
+
+def test_the_ask_bar_example_uses_your_own_columns_and_unknown_columns_list_the_real_ones(page):
+    _load(page)
+    assert "region" in page.get_attribute("#ask", "placeholder")
+    page.csv.write_bytes(TINY)
+    page.click("#rm") if page.locator("#rm").count() else None
+    page.set_input_files("#file", str(page.csv))
+    page.wait_for_selector("#guide")
+    page.fill("#ask", "top 5 product by revenue")
+    page.press("#ask", "Enter")
+    page.wait_for_selector("#answer .msg.error")
+    assert "The columns in your file: part_id" in page.inner_text("#answer")
