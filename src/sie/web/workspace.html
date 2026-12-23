@@ -161,6 +161,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
     <div class="panel">
       <h2>Suggestions</h2>
       <p class="mut sm">Suggested from the data. Nothing is applied until you press Apply, and every step can be undone.</p>
+      <p id="bulk"></p>
       <ul id="suggest" class="flat"></ul>
     </div>
     <div class="panel">
@@ -198,7 +199,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
     <div class="row"><h2 class="grow">Your results</h2><button id="clearres" type="button" hidden>Clear all results</button></div>
     <details class="help"><summary>What is this?</summary><p>Ask a question about your data in plain words using the bar at the top. The answer is a chart and a table, and every number is checked a second way before it is shown.</p></details>
     <p class="mut sm">Newest first. Supported: Compare / Sum / Average / Median / Minimum / Maximum &lt;measure&gt; by &lt;column&gt;; Trend of &lt;measure&gt; by day, month, quarter or year; Top &lt;N&gt; &lt;column&gt; by &lt;measure&gt;; Count by &lt;column&gt;; Rate of &lt;0/1 column&gt; by &lt;column&gt;; Show as bar, line or table; only / exclude filters. "Compare" means the sum. Joins are not supported.</p>
-    <div id="none" class="msg" hidden>Nothing asked yet. Type a request in the bar above, or try:<div id="nonechips"></div></div>
+    <div id="none" class="msg" hidden>Nothing asked yet. Type a request in the bar above<span id="nonetry">, or try:</span><div id="nonechips"></div></div>
     <div id="analyses" class="grid"></div>
     <details class="panel"><summary>Request history</summary><ol id="history" class="mut sm"></ol></details>
   </section>
@@ -206,6 +207,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
   <section id="p-predict" role="tabpanel" aria-labelledby="t-predict" hidden>
     <div class="panel">
       <h2>Predict something or find groups</h2>
+      <p id="mfew" class="msg error" hidden></p>
       <details class="help"><summary>What is this?</summary><p>Choose a column and the tool tests a few simple models on rows they have not seen. The scores are honest estimates, not promises: a model that barely beats guessing is reported as such.</p></details>
       <p class="mut sm">Pick the column you want to predict. The tool chooses classification or regression from the data, leaves out columns that would be cheating (identifiers, copies of the target), compares simple models on rows they did not see, and says how far to trust the result. With no target it looks for groups of similar rows.</p>
       <form id="modelform" class="row" autocomplete="off">
@@ -213,7 +215,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
         <select id="mtarget"></select>
         <label class="sr" for="mtime">How to test</label>
         <select id="mtime"></select>
-        <button class="primary" type="submit">Compare models</button>
+        <button class="primary" id="mgo" type="submit">Compare models</button>
       </form>
       <div id="modelmsg" role="status" aria-live="polite"></div>
     </div>
@@ -583,7 +585,9 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
     var mine = state.analyses.filter(function (a) { return a.origin === "asked"; }).reverse();
     mine.forEach(function (a) { asked.appendChild(renderAnalysis(a, true)); });
     $("none").hidden = mine.length > 0 || state.models.length > 0;
-    var nc = $("nonechips"); clear(nc); if (!$("none").hidden) nc.appendChild(chipRow(suggestRequests()));
+    var ph = suggestRequests();
+    $("ask").placeholder = ph.length ? "Ask, for example: " + ph.slice(0, 3).join(", ") + " ..." : "Ask about your columns, for example: Count by <a column>, Average <a number column> by <a group column>";
+    var nc = $("nonechips"); clear(nc); var sg0 = $("none").hidden ? [] : suggestRequests(); $("nonetry").hidden = !sg0.length; if (sg0.length) nc.appendChild(chipRow(sg0));
     $("clearres").hidden = !(mine.length || state.models.length);
     var h = $("history"); clear(h);
     state.steps.slice().reverse().forEach(function (s) { if (!s.auto) h.appendChild(el("li", { text: s.request + " - " + s.kind.replace(/_/g, " ") + ": " + s.message })); });
@@ -623,6 +627,10 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
     });
     if (tkeep) tsel.value = tkeep;
     tsel.hidden = tsel.options.length < 2;
+    var few = last && last.cleaning.rows_now < 20;
+    $("mgo").disabled = !!few;
+    $("mfew").hidden = !few;
+    $("mfew").textContent = few ? "Only " + last.cleaning.rows_now + " row" + (last.cleaning.rows_now === 1 ? "" : "s") + " in the working copy. Models need at least 20 rows to be tested honestly, so Predict is switched off until there are more." : "";
     var box = $("models"); clear(box);
     models.slice().reverse().forEach(function (m) {
       var a = el("article", { "class": "an", "data-id": m.id, tabindex: "-1" });
@@ -686,7 +694,40 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
     renderAll(r.json.state);
     if (where === "cleanmsg") showTab("clean");
   }
+  var lastBatch = 0;
+  var REMOVING = { drop_missing_rows: 1, drop_column: 1, remove_duplicates: 1, remove_outliers: 1 };
+  // Applies the suggestions one after another (each is still its own verified, undoable step).
+  function applyAll(steps) {
+    if (steps.some(function (st) { return REMOVING[st.op]; }) && !window.confirm("This applies " + steps.length + " suggestions and removes data from the working copy (your file is not changed, and you can undo them together). Continue?")) return;
+    say("", "", "cleanmsg"); say("", "", "cleanformmsg");
+    var done = 0, failed = [], state = null;
+    function next(i) {
+      if (i >= steps.length) {
+        lastBatch = done;
+        var box = $("cleanmsg"); clear(box);
+        box.appendChild(el("div", { "class": "msg " + (done ? "ok" : "error") + " fade", text: done + " of " + steps.length + " suggestions applied." + (failed.length ? " Not applied: " + failed.join(" ") : "") }));
+        if (state) renderAll(state);
+        showTab("clean");
+        return;
+      }
+      api("POST", "/api/clean", JSON.stringify({ step: steps[i] }), JSONH).then(function (r) {
+        if (r.ok && r.json.step.kind === "clean") { done += 1; state = r.json.state; } else failed.push(r.ok ? r.json.step.message : (r.json.error || "A step failed."));
+        next(i + 1);
+      }).catch(function () { failed.push("The tool stopped answering."); next(steps.length); });
+    }
+    next(0);
+  }
+  function undoMany(n) {
+    var left = n;
+    function one() {
+      if (left <= 0) { lastBatch = 0; return; }
+      left -= 1;
+      api("POST", "/api/clean/undo", "{}", JSONH).then(function (r) { if (left === 0) lastBatch = 0; cleanResult(r, "cleanmsg"); if (r.ok && left > 0) one(); });
+    }
+    one();
+  }
   function sendClean(step, where) {
+    lastBatch = 0;
     var removes = step.op === "drop_missing_rows" || step.op === "drop_column" || step.op === "remove_duplicates" || step.op === "remove_outliers";
     if (removes && !window.confirm("This removes data from the working copy (your file is not changed, and you can undo it). Continue?")) return;
     say("", "", "cleanmsg"); say("", "", "cleanformmsg");
@@ -699,6 +740,11 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
     if (c.applied.length) {
       var ol = el("ol", { "class": "flat" }); c.applied.forEach(function (a) { ol.appendChild(el("li", { text: a.text })); }); box.appendChild(ol);
       if (c.verification) box.appendChild(el("p", { "class": c.verification.status === "verified" ? "ok" : "bad", text: "Independent check of the cleaning: " + c.verification.status }));
+      if (lastBatch > 1 && c.applied.length >= lastBatch) {
+        var ub = el("button", { type: "button", text: "Undo the last " + lastBatch + " steps together" });
+        ub.addEventListener("click", function () { undoMany(lastBatch); });
+        box.appendChild(ub); box.appendChild(document.createTextNode(" "));
+      }
       var u = el("button", { type: "button", text: "Undo last step" });
       u.addEventListener("click", function () {
         say("", "", "cleanmsg");
@@ -706,8 +752,13 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
       });
       box.appendChild(u);
     } else { box.appendChild(el("p", { "class": "mut", text: "No cleaning applied yet." })); }
-    var sg = $("suggest"); clear(sg);
-    var shownCount = 0;
+    var sg = $("suggest"); clear(sg); clear($("bulk"));
+    var shownCount = 0, visible = c.suggestions.filter(function (x) { return !skipped[x.id]; });
+    if (visible.length >= 2) {
+      var all = el("button", { type: "button", "class": "primary", text: "Apply all " + visible.length + " suggestions" });
+      all.addEventListener("click", function () { applyAll(visible.map(function (x) { return x.step; })); });
+      $("bulk").appendChild(all); $("bulk").appendChild(el("span", { "class": "mut sm", text: "  one confirmation; you can undo them all together" }));
+    }
     c.suggestions.forEach(function (x) {
       if (skipped[x.id]) return;
       shownCount += 1;
@@ -770,6 +821,10 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
     var m = el("div", { "class": "msg error fade" }, [el("div", { text: head })]);
     var tries = suggestRequests();
     if (tries.length) { m.appendChild(el("div", { "class": "sm", text: "Try one of these on your data:" })); m.appendChild(chipRow(tries)); }
+    else if (last && last.columns.length) {
+      var names = last.columns.map(function (c) { return c.name; });
+      m.appendChild(el("div", { "class": "sm", text: "The columns in your file: " + names.slice(0, 12).join(", ") + (names.length > 12 ? ", and " + (names.length - 12) + " more" : "") + "." }));
+    }
     if (cut > 0) m.appendChild(el("details", { "class": "help" }, [el("summary", { text: "All the kinds of request I understand" }), el("p", { text: step.message.slice(cut) })]));
     return m;
   }

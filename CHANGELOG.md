@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — workspace: fixes from a screen recording (2026-12-23)
+- Clean: "Apply all N suggestions" (one confirmation instead of one per column; each is still its own verified step) and "Undo the last N steps together". Found when 13 empty columns needed 13 clicks and 13 pop-ups.
+- Predict: a file with fewer than 20 rows says so up front and the button is switched off, instead of failing after you press it.
+- The Ask bar's example now uses your own columns; when no example can be made, an unknown-column answer lists the real column names. "or try:" no longer shows with nothing after it.
+- Tests: `tests/unit/test_workspace_guidance.py`.
+
 ## Unreleased — workspace: one-click start and quickstart (2026-12-23)
 - `Start-Workspace.bat`, `start-workspace.command`, `start-workspace.sh`: find Python 3.11+, create `.venv` and install on first run, then start the workspace. The Unix script was run from a clean copy through to the page answering; the Windows file has not been run on Windows yet.
 - `sie workspace serve` opens the browser by itself (`--no-open` to stop that) and uses the next free port if 8765 is busy (checked by connecting, because a bind alone can succeed on Windows).
