@@ -1007,3 +1007,7 @@ def evidence_discover(
     except EvidenceError as exc:
         raise _fail(str(exc)) from exc
     typer.echo(json.dumps(result.to_dict(), indent=2, sort_keys=True))
+
+
+if __name__ == "__main__":
+    app()
