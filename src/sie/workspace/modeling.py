@@ -43,10 +43,16 @@ MAX_CLASSES = 20
 MAX_CATEGORIES = 20  # more distinct values than this: the most common are kept, the rest grouped
 FREE_TEXT_WORDS = 4  # a text column whose typical value has this many words is free text
 FREE_TEXT_CHARS = 40
+MIN_GROUPS = 10  # fewer different values than this cannot be split into a training and a test side
+MAX_GROUP_SHARE = (
+    0.5  # one group holding more than this share of the rows cannot be put on one side
+)
 TIME_SPLITS = 4  # forward-chaining validation blocks inside the earlier rows
 ALMOST_EMPTY = 0.5
 TEST_SIZE = 0.25
 FOLDS = 5
+FEW_TEST_GROUPS = 30  # fewer test-side groups than this make the scores noisy
+CHANCE_AUC = 0.60  # a best ROC-AUC under this is called close to a coin flip
 CLUSTER_MAX_ROWS = 3000
 CLUSTER_KS = (2, 3, 4, 5, 6)
 ROUND = 6
@@ -66,11 +72,14 @@ class ModelSpec:
     target: str | None = None  # None means "find groups" (clustering)
     seed: int = 0
     time_column: str | None = None  # set: train on the earlier rows, test on the latest ones
+    group_column: str | None = None  # set: rows of one group (a patient, a user) stay on one side
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {"target": self.target, "seed": self.seed}
         if self.time_column is not None:  # only when set, so earlier hashes stay the same
             out["time_column"] = self.time_column
+        if self.group_column is not None:
+            out["group_column"] = self.group_column
         return out
 
 
@@ -179,6 +188,7 @@ def _exclusions(
     rows: int,
     source: str,
     time_column: str | None = None,
+    group_column: str | None = None,
 ) -> tuple[list[ColumnProfile], list[dict[str, str]]]:
     keep: list[ColumnProfile] = []
     out: list[dict[str, str]] = []
@@ -194,6 +204,11 @@ def _exclusions(
             drop(c.name, "the column is empty")
         elif c.name == time_column:
             drop(c.name, "used only to put the rows in time order, not as a predictor")
+        elif c.name == group_column:
+            drop(
+                c.name,
+                "used only to keep its rows together in training or test, not as a predictor",
+            )
         elif c.type in ("date", "datetime"):
             drop(
                 c.name,
@@ -231,7 +246,8 @@ def _exclusions(
                 "it is named like an id and repeats across rows (the same person, user or item "
                 "in several rows); it would let a model recognise rows instead of learning "
                 "patterns. Scores can still be optimistic because the same id can be in both the "
-                "training and the test rows: this tool does not yet split by id",
+                'training and the test rows; choose it under "Rows belong to" (or ask: Predict '
+                "<column> keeping <id column> together) to keep each id on one side",
             )
         elif c.type == "text" and s.nunique() > MAX_CATEGORIES and _free_text(s):
             drop(
@@ -512,6 +528,21 @@ def run_model(ds: Dataset, profile: ProfileResult, spec: ModelSpec) -> tuple[Mod
         if no_time.any():
             dropped["time_missing"] = int(no_time.sum())
             index = index[~no_time.to_numpy()]
+    groups_all: pd.Series | None = None
+    if spec.group_column is not None:
+        if spec.time_column is not None:
+            raise OperationError(
+                "Keeping rows of one group together and testing on the latest rows are two "
+                "different ways to test; choose one."
+            )
+        if spec.group_column not in by_name or spec.group_column not in columns:
+            raise OperationError(
+                f"There is no usable column {spec.group_column!r} to keep rows together by."
+            )
+        if spec.group_column == spec.target:
+            raise OperationError("The target and the group column must be different columns.")
+        raw_group = columns[spec.group_column]
+        groups_all = raw_group.astype(object).where(raw_group.notna(), "(missing)").astype(str)
     rows_total = len(index)
     if rows_total < MIN_ROWS:
         raise OperationError(
@@ -532,6 +563,30 @@ def run_model(ds: Dataset, profile: ProfileResult, spec: ModelSpec) -> tuple[Mod
     columns = {k: v.loc[index] for k, v in columns.items()}
     y_series = columns[spec.target]
     rows = len(index)
+    groups: np.ndarray | None = None
+    if groups_all is not None:
+        groups = groups_all.loc[index].to_numpy()
+        sizes = pd.Series(groups).value_counts()
+        if len(sizes) < MIN_GROUPS:
+            raise OperationError(
+                f"Only {_n(len(sizes), source)} different values of {spec.group_column}; at least "
+                f"{MIN_GROUPS} are needed to keep them on one side of the test."
+            )
+        if sizes.iloc[0] > rows * MAX_GROUP_SHARE:
+            raise OperationError(
+                f"One value of {spec.group_column} holds {_n(int(sizes.iloc[0]), source)} of the "
+                f"{_n(rows, source)} rows, so the rows cannot be split into a training and a test "
+                "side by it."
+            )
+        if len(sizes) == rows:
+            warnings.append(
+                f"Every row has its own {spec.group_column}, so keeping rows together changes nothing."
+            )
+        elif len(sizes) < FEW_TEST_GROUPS / TEST_SIZE:
+            warnings.append(
+                f"Only {_n(len(sizes), source)} different values of {spec.group_column}: the test side "
+                f"holds about {_n(round(len(sizes) * TEST_SIZE), source)} of them, so scores are noisy."
+            )
     if stamps is not None and rows < SMALL_DATA:
         raise OperationError(
             f"A test on the latest rows needs at least {SMALL_DATA} rows with a value and a date; "
@@ -539,7 +594,16 @@ def run_model(ds: Dataset, profile: ProfileResult, spec: ModelSpec) -> tuple[Mod
             "is not offered here."
         )
     keep, excluded = _exclusions(
-        ds, profile, spec.target, columns, y_series, problem, rows, source, spec.time_column
+        ds,
+        profile,
+        spec.target,
+        columns,
+        y_series,
+        problem,
+        rows,
+        source,
+        spec.time_column,
+        spec.group_column,
     )
     if not keep:
         raise OperationError(
@@ -570,7 +634,8 @@ def run_model(ds: Dataset, profile: ProfileResult, spec: ModelSpec) -> tuple[Mod
             warnings.append(
                 "The classes are very unequal "
                 f"(the smallest is {_n(round(smallest * 100 / rows, 1), source, 1)}% of the rows), so accuracy "
-                "alone is misleading; compare F1 and the baseline."
+                "alone is misleading; models are ranked by ROC-AUC, which does not depend on one "
+                "cut-off, so compare it with F1 and the baseline."
             )
     else:
         y = y_series.to_numpy(dtype="float64")
@@ -587,22 +652,45 @@ def run_model(ds: Dataset, profile: ProfileResult, spec: ModelSpec) -> tuple[Mod
     results: list[dict[str, Any]] = []
     folds = FOLDS if rows <= 5000 else 3
 
-    def fold_splitter(labels: np.ndarray | None) -> Any:
-        from sklearn.model_selection import KFold, StratifiedKFold
+    def fold_splitter(labels: np.ndarray | None, grp: np.ndarray | None = None) -> Any:
+        from sklearn.model_selection import GroupKFold, KFold, StratifiedGroupKFold, StratifiedKFold
 
+        if grp is not None:
+            k = max(2, min(folds, len(set(grp.tolist()))))
+            if problem == "classification" and labels is not None:
+                return StratifiedGroupKFold(n_splits=k, shuffle=True, random_state=spec.seed)
+            return GroupKFold(n_splits=k)
         if problem == "classification" and labels is not None:
             per = min(int(pd.Series(labels).value_counts().min()), folds)
             if per >= 2:
                 return StratifiedKFold(n_splits=per, shuffle=True, random_state=spec.seed)
         return KFold(n_splits=folds, shuffle=True, random_state=spec.seed)
 
-    def out_of_fold(pipe: Any, Xs: pd.DataFrame, ys: np.ndarray) -> Any:
+    def out_of_fold(
+        pipe: Any, Xs: pd.DataFrame, ys: np.ndarray, grp: np.ndarray | None = None
+    ) -> Any:
         from sklearn.model_selection import cross_val_predict
 
         method = "predict_proba" if problem == "classification" else "predict"
-        return cross_val_predict(
-            pipe, Xs, ys, cv=fold_splitter(ys if classes else None), method=method
-        )
+        try:
+            return cross_val_predict(
+                pipe,
+                Xs,
+                ys,
+                cv=fold_splitter(ys if classes else None, grp),
+                method=method,
+                groups=grp,
+            )
+        except ValueError:
+            if grp is None or not classes:
+                raise
+            # a class too rare to spread over group folds: plain group folds, no class balancing
+            from sklearn.model_selection import GroupKFold
+
+            k = max(2, min(folds, len(set(grp.tolist()))))
+            return cross_val_predict(
+                pipe, Xs, ys, cv=GroupKFold(n_splits=k), method=method, groups=grp
+            )
 
     def forward_chain(pipe: Any, Xs: pd.DataFrame, ys: np.ndarray) -> tuple[np.ndarray, Any]:
         """Each later block predicted by a model fitted only on the rows before it."""
@@ -660,6 +748,35 @@ def run_model(ds: Dataset, profile: ProfileResult, spec: ModelSpec) -> tuple[Mod
                 "Rows share the date at the edge between the earlier and the latest rows, so a few "
                 "rows on the same date are on both sides."
             )
+    elif holdout and groups is not None:
+        from sklearn.model_selection import GroupShuffleSplit
+
+        train_idx, test_idx = next(
+            GroupShuffleSplit(n_splits=1, test_size=TEST_SIZE, random_state=spec.seed).split(
+                np.arange(rows), groups=groups
+            )
+        )
+        train_idx, test_idx = np.sort(train_idx), np.sort(test_idx)
+        if classes and len(set(y[train_idx].tolist())) < 2:
+            raise OperationError(
+                "After keeping rows together the training rows hold only one class, so models "
+                "cannot be compared. Try another column to keep together."
+            )
+        X_train, X_test = X.iloc[train_idx], X.iloc[test_idx]
+        y_train, y_test = y[train_idx], y[test_idx]
+        evaluation = {
+            "method": "group_holdout",
+            "group_column": spec.group_column,
+            "train_rows": int(len(train_idx)),
+            "test_rows": int(len(test_idx)),
+            "train_groups": int(len(set(groups[train_idx].tolist()))),
+            "test_groups": int(len(set(groups[test_idx].tolist()))),
+            "seed": spec.seed,
+            "selection": f"rows with the same {spec.group_column} are never on both sides: best score "
+            "in cross-validation inside the training rows (again keeping each "
+            f"{spec.group_column} in one part); reported on held-out {spec.group_column} values that "
+            "no model saw",
+        }
     elif holdout:
         from sklearn.model_selection import train_test_split
 
@@ -703,7 +820,8 @@ def run_model(ds: Dataset, profile: ProfileResult, spec: ModelSpec) -> tuple[Mod
         if timed:
             sel_true, pred_sel = forward_chain(pipe, X_train, y_train)
         else:
-            sel_true, pred_sel = y_train, out_of_fold(pipe, X_train, y_train)
+            g_train = groups[train_idx] if groups is not None and holdout else groups
+            sel_true, pred_sel = y_train, out_of_fold(pipe, X_train, y_train, g_train)
         selection = score(sel_true, pred_sel)
         evidence.scored.append((name, "selection", sel_true, pred_sel, classes or None, selection))
         if holdout:
@@ -717,8 +835,20 @@ def run_model(ds: Dataset, profile: ProfileResult, spec: ModelSpec) -> tuple[Mod
         else:
             metrics = selection
         results.append({"name": name, "selection": selection, "metrics": metrics})
-    primary = "f1" if classes else "rmse"
+    # Models are ranked by ROC-AUC (how well they put the right cases above the wrong ones). Unlike F1 it
+    # does not depend on one cut-off, so a rare class is not simply ignored; F1 is the fall-back when AUC
+    # cannot be computed for every model (a class missing from a validation block).
+    if classes and all(r["selection"]["roc_auc"] is not None for r in results):
+        primary = "roc_auc"
+    else:
+        primary = "f1" if classes else "rmse"
     higher_is_better = bool(classes)
+    evaluation["selection_metric"] = {
+        "roc_auc": "ROC-AUC",
+        "f1": "macro F1",
+        "rmse": "RMSE (lower is better)",
+    }[primary]
+    evaluation["selection"] += f"; models are ranked by {evaluation['selection_metric']}"
 
     def key(entry: dict[str, Any]) -> float:
         v = entry["selection"][primary]
@@ -729,6 +859,12 @@ def run_model(ds: Dataset, profile: ProfileResult, spec: ModelSpec) -> tuple[Mod
     best = best_entry["name"]
     for entry in results:
         entry["best"] = entry["name"] == best
+    best_auc = best_entry["selection"].get("roc_auc") if classes else None
+    if best != base_entry["name"] and best_auc is not None and best_auc < CHANCE_AUC:
+        warnings.append(
+            f"The best ROC-AUC inside the training rows is {best_auc:.2f}; 0.50 is a coin flip. The "
+            "models find little signal here, so do not rely on their predictions."
+        )
     if best == base_entry["name"]:
         warnings.append(
             "No model beat the baseline (always predicting the most common class, or the mean). "
@@ -940,6 +1076,9 @@ _PREDICT = re.compile(
 _OVER_TIME = re.compile(
     r"^(?P<col>.+?)\s+over\s+time(?:\s+(?:using|by|with|on)\s+(?:the\s+)?(?P<time>.+?))?\s*$", re.I
 )
+_TOGETHER = re.compile(
+    r"^(?P<rest>.+?)\s+(?:keeping|keep|with)\s+(?:the\s+)?(?P<grp>.+?)\s+together\s*$", re.I
+)
 _GROUPS = re.compile(
     r"^\s*(?:cluster|segment|find\s+(?:groups|clusters|segments)|group\s+similar\s+rows)\b.*$", re.I
 )
@@ -963,7 +1102,9 @@ def parse_model_request(
     modeling request."""
     if _GROUPS.match(text):
         return ModelSpec(None)
-    m = _PREDICT.match(text)
+    together = _TOGETHER.match(text)
+    group_word = together["grp"].strip() if together else None
+    m = _PREDICT.match(together["rest"] if together else text)
     if not m:
         return None
     wanted = m["col"].strip()
@@ -982,6 +1123,18 @@ def parse_model_request(
         )
     if isinstance(found, list):
         return f"More than one column matches {wanted[:60]!r}; use its exact name."
+    if group_word is not None:
+        if timed:
+            return (
+                "Keeping rows of one group together and testing on the latest rows are two different "
+                "ways to test; choose one."
+            )
+        grp = _find_column(group_word, columns)
+        if not isinstance(grp, str):
+            return f"There is no single column named {group_word[:60]!r} to keep rows together by."
+        if grp == found:
+            return "The column to keep rows together by cannot also be the column to predict."
+        return ModelSpec(found, group_column=grp)
     if not timed:
         return ModelSpec(found)
     dates = date_columns or []

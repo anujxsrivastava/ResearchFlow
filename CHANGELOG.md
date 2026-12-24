@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — models: ranked by ROC-AUC, and rows of one patient/user kept together (2026-12-24)
+- Classification models are now ranked by ROC-AUC (threshold-free, so a rare class is not ignored); macro F1 is the fall-back when AUC cannot be computed for every model. Regression stays on RMSE. The chosen metric is stated in the evaluation line. A best ROC-AUC under 0.60 is reported as "close to a coin flip".
+- Effect on the files used for testing: hospital visits now picks logistic regression, ROC-AUC 0.77 (it was hard to see signal by F1); ad clicks ROC-AUC 0.59 gets the coin-flip warning; Titanic now picks random forest (AUC 0.834, F1 0.790) where gradient boosting was picked before (AUC 0.848, F1 0.810) - the choice is made inside the training rows, so the test score of the choice can be a little lower.
+- "Rows belong to": `Predict <column> keeping <id column> together` (and a select on the Predict tab; an id-named column that repeats is suggested). Uses a group hold-out and group-aware cross-validation, so one patient/user is never in both training and test. Refused with plain reasons: under 10 groups, one group over half the rows, combined with "over time". The group column is not a predictor.
+- Tests: `tests/unit/test_workspace_group_split.py` (a patient-recognising model scores 0.2+ AUC higher on a random split than on a group split; train and test groups are disjoint).
+
 ## Unreleased — workspace: layout polish from a screen recording (2026-12-23)
 - Predict: each model card now takes the full width, so the comparison table (including ROC-AUC) is no longer cut off and needs no sideways scrolling.
 - Explore: the long list of supported requests is folded under "What can I ask?".
