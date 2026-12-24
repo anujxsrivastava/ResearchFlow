@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — launchers repair a broken install (2026-12-23)
+- The launch scripts now test `import sie` instead of looking for `sie.exe`, repair a half-removed install (the `WinError 32` case, which leaves `sie.exe` behind with no package) and start the app with `python -m sie.cli`, which now works (`sie.cli` gets a `__main__` guard). A failure to start no longer prints "stopped, you can close this window".
+- Checked on Linux with a deliberately broken `.venv`; the Windows file is still unrun on Windows.
+
 ## Unreleased — workspace: fixes from a screen recording (2026-12-23)
 - Clean: "Apply all N suggestions" (one confirmation instead of one per column; each is still its own verified step) and "Undo the last N steps together". Found when 13 empty columns needed 13 clicks and 13 pop-ups.
 - Predict: a file with fewer than 20 rows says so up front and the button is switched off, instead of failing after you press it.
