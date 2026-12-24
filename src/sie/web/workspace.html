@@ -80,6 +80,10 @@ tr.sel td{background:var(--soft);font-weight:600}
 table{border-collapse:collapse;width:100%;font-size:14px}
 th,td{border-bottom:1px solid var(--line);padding:6px 10px;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
 th{font-size:12px;font-weight:600;color:var(--mut);background:var(--card)}.tw.open th{position:sticky;top:0;z-index:1}
+.dgrid th .thb{max-width:16rem;overflow:hidden;text-overflow:ellipsis}.dgrid td{max-width:22rem;overflow:hidden;text-overflow:ellipsis}.dgrid td.n{text-align:right}.dgrid td.e{color:var(--mut)}
+.dgrid th button.info{padding:0 4px;margin-left:2px;font-size:11px;border-radius:999px;border:1px solid var(--line)}
+.dbar{display:grid;grid-template-columns:8rem minmax(0,1fr) 3.5rem;gap:8px;align-items:center;font-size:13px;margin:2px 0}.dbar .tr{background:var(--soft);border-radius:4px;height:12px}.dbar .fl{display:block;background:var(--brand);height:12px;border-radius:4px}
+.dbar button{padding:0;border:0;background:none;color:var(--brand);text-align:left;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .badge{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:0 8px}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
 pre{overflow:auto;border:1px solid var(--line);padding:.5rem;border-radius:8px;font-size:12px}
@@ -98,6 +102,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
   <div class="brand">ANALYSIS <i>WORKSPACE</i></div>
   <nav id="tabs" role="tablist" aria-label="Sections" hidden>
     <button role="tab" id="t-overview" aria-controls="p-overview" aria-selected="true" data-tab="overview" type="button">Overview</button>
+    <button role="tab" id="t-data" aria-controls="p-data" aria-selected="false" data-tab="data" tabindex="-1" type="button">Data</button>
     <button role="tab" id="t-clean" aria-controls="p-clean" aria-selected="false" data-tab="clean" tabindex="-1" type="button">Clean</button>
     <button role="tab" id="t-explore" aria-controls="p-explore" aria-selected="false" data-tab="explore" tabindex="-1" type="button">Explore</button>
     <button role="tab" id="t-predict" aria-controls="p-predict" aria-selected="false" data-tab="predict" tabindex="-1" type="button">Predict</button>
@@ -148,6 +153,37 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
       <ul id="findings" class="flat"></ul></div>
     <h2>Charts and tables from your data</h2>
     <div id="starter" class="grid"></div>
+  </section>
+
+  <section id="p-data" role="tabpanel" aria-labelledby="t-data" hidden>
+    <div class="panel">
+      <h2>Your data</h2>
+      <details class="help"><summary>What is this?</summary><p>The rows of your working copy, as you would see them in a spreadsheet. Click a column title to sort, type in the search box, or add filters to look at part of the data. This is only a view: it does not change your data and its numbers are not part of the checked results. Use "Keep only these rows" to make a filter an approved, checked cleaning step.</p></details>
+      <div class="row">
+        <label class="sr" for="dq">Search every column</label>
+        <input id="dq" type="text" class="narrow" placeholder="Search every column" autocomplete="off">
+        <span class="grow"></span>
+        <a id="dcsv" class="btn" href="#" download="data_view.csv">Download this view (CSV)</a>
+      </div>
+      <form id="dfilter" class="row" autocomplete="off" aria-label="Add a filter">
+        <label class="sr" for="dfcol">Filter column</label><select id="dfcol"></select>
+        <label class="sr" for="dftest">Filter test</label>
+        <select id="dftest">
+          <option value="in">is</option><option value="not_in">is not</option><option value="between">between</option>
+          <option value="contains">contains</option><option value="missing">is empty</option><option value="present">is not empty</option>
+        </select>
+        <label class="sr" for="dfv1">Value</label><input id="dfv1" type="text" class="narrow" placeholder="value">
+        <label class="sr" for="dfv2">Up to</label><input id="dfv2" type="text" class="narrow" placeholder="up to" hidden>
+        <button type="submit" class="primary">Add filter</button>
+      </form>
+      <div id="dchips" class="chips"></div>
+      <div id="dkeep" class="row"></div>
+      <div id="dstatus" role="status" aria-live="polite" class="mut sm"></div>
+      <div id="dmsg" role="status" aria-live="polite"></div>
+      <div class="tw open"><table id="dtable" class="dgrid"></table></div>
+      <div class="row"><button id="dprev" type="button">Previous</button><button id="dnext" type="button">Next</button><span id="dpos" class="mut sm"></span></div>
+    </div>
+    <div id="dsum" class="panel" hidden></div>
   </section>
 
   <section id="p-clean" role="tabpanel" aria-labelledby="t-clean" hidden>
@@ -280,7 +316,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
   if (window.matchMedia) window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () { if (last) renderAll(last); });
 
   // ---- tabs -----------------------------------------------------------------------------------
-  var TABS = ["overview", "clean", "explore", "predict", "report"];
+  var TABS = ["overview", "data", "clean", "explore", "predict", "report"];
   function showTab(name, focus) {
     TABS.forEach(function (t) {
       var on = t === name;
@@ -288,6 +324,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
       var b = $("t-" + t); b.setAttribute("aria-selected", on ? "true" : "false"); b.tabIndex = on ? 0 : -1;
       if (on && focus) b.focus();
     });
+    if (name === "data" && dv.stale) loadData();
   }
   // a click on a tab clears the last answer banner, which belonged to the tab you were on
   $("tabs").addEventListener("click", function (e) { var b = e.target.closest("button[data-tab]"); if (b) { clear($("answer")); showTab(b.getAttribute("data-tab")); } });
@@ -296,6 +333,169 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
     var to = e.key === "ArrowRight" ? (cur + 1) % TABS.length : e.key === "ArrowLeft" ? (cur + TABS.length - 1) % TABS.length : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : -1;
     if (to >= 0) { e.preventDefault(); showTab(TABS[to], true); }
   });
+
+
+  // ---- data view -------------------------------------------------------------------------------
+  var DPAGE = 100;
+  var dv = { key: null, offset: 0, sort: null, desc: false, q: "", filters: [], cols: [], stale: true, seq: 0 };
+  var TESTWORD = { "in": "is", not_in: "is not", between: "between", contains: "contains", missing: "is empty", present: "is not empty" };
+  function dquery(extra) {
+    var p = [];
+    if (dv.sort) { p.push("sort=" + encodeURIComponent(dv.sort)); if (dv.desc) p.push("dir=desc"); }
+    if (dv.q) p.push("q=" + encodeURIComponent(dv.q));
+    if (dv.filters.length) p.push("filters=" + encodeURIComponent(JSON.stringify(dv.filters)));
+    return p.concat(extra || []).join("&");
+  }
+  function filterText(f) {
+    var t = f.column + " " + TESTWORD[f.test];
+    if (f.test === "in" || f.test === "not_in") t += " " + f.values.join(" or ");
+    else if (f.test === "between") t += " " + (f.low !== undefined ? f.low : "...") + " and " + (f.high !== undefined ? f.high : "...");
+    else if (f.test === "contains") t += " " + f.value;
+    return t;
+  }
+  function addFilter(f) {
+    if (f.test === "in" || f.test === "not_in") {
+      for (var i = 0; i < dv.filters.length; i++) {
+        var g = dv.filters[i];
+        if (g.column === f.column && g.test === f.test) { f.values.forEach(function (v) { if (g.values.indexOf(v) < 0) g.values.push(v); }); dv.offset = 0; loadData(); return; }
+      }
+    }
+    dv.filters.push(f); dv.offset = 0; loadData();
+  }
+  function dataColumnsFill(cols) {
+    var sel = $("dfcol"), keep = sel.value; clear(sel);
+    cols.forEach(function (c) { sel.appendChild(el("option", { value: c.name, text: c.name })); });
+    if (keep) sel.value = keep;
+  }
+  function renderDataChips() {
+    var box = $("dchips"); clear(box);
+    dv.filters.forEach(function (f, i) {
+      var b = el("button", { type: "button", "class": "chip", "aria-label": "Remove filter " + filterText(f), text: filterText(f) + " \u00d7" });
+      b.addEventListener("click", function () { dv.filters.splice(i, 1); dv.offset = 0; loadData(); });
+      box.appendChild(b);
+    });
+    if (dv.filters.length || dv.q) {
+      var c = el("button", { type: "button", "class": "quiet", text: "Clear search and filters" });
+      c.addEventListener("click", function () { dv.filters = []; dv.q = ""; $("dq").value = ""; dv.offset = 0; loadData(); });
+      box.appendChild(c);
+    }
+    var keep = $("dkeep"); clear(keep);
+    var steps = dv.filters.filter(function (f) { return f.test === "in" || f.test === "not_in" || f.test === "between"; }).map(function (f) {
+      var st = { op: "filter_rows", column: f.column, test: f.test };
+      if (f.test === "between") { if (f.low !== undefined) st.low = f.low; if (f.high !== undefined) st.high = f.high; } else st.values = f.values;
+      return st;
+    });
+    if (steps.length) {
+      var kb = el("button", { type: "button", text: "Keep only these rows" });
+      kb.addEventListener("click", function () {
+        if (!window.confirm("This removes the other rows from the working copy as checked cleaning steps (your file is not changed, and you can undo them together). Continue?")) return;
+        dv.filters = dv.filters.filter(function (f) { return !(f.test === "in" || f.test === "not_in" || f.test === "between"); });
+        dv.stale = true; applyAll(steps);
+      });
+      keep.appendChild(kb);
+      var other = dv.filters.length - steps.length + (dv.q ? 1 : 0);
+      keep.appendChild(el("span", { "class": "mut sm", text: other ? "The search and the contains / empty filters cannot be kept; they only change this view." : "Only the filters above are made into steps." }));
+    }
+  }
+  function renderDataTable(d) {
+    dv.cols = d.columns;
+    var t = $("dtable"); clear(t);
+    var head = el("tr"); head.appendChild(el("th", { scope: "col", text: "#" }));
+    d.columns.forEach(function (c) {
+      var th = el("th", { scope: "col", "aria-sort": dv.sort === c.name ? (dv.desc ? "descending" : "ascending") : "none" });
+      var b = el("button", { type: "button", "class": "quiet thb", title: "Sort by " + c.name, text: c.name });
+      b.addEventListener("click", function () {
+        if (dv.sort === c.name && !dv.desc) dv.desc = true; else if (dv.sort === c.name && dv.desc) { dv.sort = null; dv.desc = false; } else { dv.sort = c.name; dv.desc = false; }
+        dv.offset = 0; loadData();
+      });
+      var i = el("button", { type: "button", "class": "info", "aria-label": "About column " + c.name, title: "About this column", text: "i" });
+      i.addEventListener("click", function () { loadColumn(c.name); });
+      th.appendChild(b); th.appendChild(i); head.appendChild(th);
+    });
+    t.appendChild(el("thead", {}, [head]));
+    var body = el("tbody");
+    d.rows.forEach(function (row, r) {
+      var tr = el("tr"); tr.appendChild(el("td", { "class": "e", text: String(d.row_ids[r]) }));
+      row.forEach(function (v, k) {
+        var num = d.columns[k].type === "integer" || d.columns[k].type === "decimal";
+        tr.appendChild(el("td", { "class": v === "" ? "e" : (num ? "n" : ""), text: v === "" ? "empty" : v, title: v }));
+      });
+      body.appendChild(tr);
+    });
+    t.appendChild(body);
+  }
+  function loadData() {
+    if (!last) return;
+    var mine = ++dv.seq;
+    renderDataChips();
+    $("dcsv").setAttribute("href", "/api/data.csv?" + dquery());
+    api("GET", "/api/data?" + dquery(["offset=" + dv.offset, "limit=" + DPAGE])).then(function (r) {
+      if (mine !== dv.seq) return;
+      if (!r.ok) { say("error", (r.json && r.json.error) || "This view could not be built.", "dmsg"); dv.filters = []; dv.sort = null; renderDataChips(); return; }
+      say("", "", "dmsg"); dv.stale = false;
+      var d = r.json;
+      dataColumnsFill(d.columns); renderDataTable(d);
+      var from = d.matching ? d.offset + 1 : 0, to = d.offset + d.rows.length;
+      $("dstatus").textContent = d.matching === d.total ? d.total + " rows in the working copy." : d.matching + " of " + d.total + " rows match.";
+      $("dpos").textContent = d.matching ? "rows " + from + " to " + to + " of " + d.matching : "no rows match";
+      $("dprev").disabled = d.offset <= 0; $("dnext").disabled = to >= d.matching;
+    }).catch(function () { say("error", "The tool stopped answering.", "dmsg"); });
+  }
+  function fmt(n) { return String(Math.round(n * 1000) / 1000); }
+  function loadColumn(name) {
+    api("GET", "/api/column?name=" + encodeURIComponent(name)).then(function (r) {
+      var box = $("dsum"); clear(box);
+      if (!r.ok) { say("error", (r.json && r.json.error) || "No summary.", "dmsg"); return; }
+      var c = r.json;
+      box.hidden = false;
+      box.appendChild(el("h3", { text: c.column + " (" + c.type + ")" }));
+      var facts = c.rows + " rows, " + c.missing + " empty, " + c.distinct + " different values.";
+      if (c.numbers) facts += " Smallest " + fmt(c.numbers.min) + ", largest " + fmt(c.numbers.max) + ", average " + fmt(c.numbers.mean) + ", middle (median) " + fmt(c.numbers.median) + ".";
+      if (c.dates) facts += " From " + c.dates.min + " to " + c.dates.max + ".";
+      box.appendChild(el("p", { text: facts }));
+      function bars(items, label, pick) {
+        var top = 0; items.forEach(function (x) { if (x.count > top) top = x.count; });
+        items.forEach(function (x) {
+          var row = el("div", { "class": "dbar" });
+          var lab = pick ? el("button", { type: "button", title: "Show only " + x.label, text: label(x) }) : el("span", { text: label(x) });
+          if (pick) lab.addEventListener("click", function () { pick(x); });
+          var fl = el("span", { "class": "fl" }); fl.style.width = (top ? Math.max(2, Math.round(100 * x.count / top)) : 0) + "%";
+          var tr = el("span", { "class": "tr" }, [fl]);
+          row.appendChild(lab); row.appendChild(tr); row.appendChild(el("span", { text: String(x.count) })); box.appendChild(row);
+        });
+      }
+      if (c.bins) { box.appendChild(el("p", { "class": "mut sm", text: "How the numbers are spread (click a bar to show only that range):" })); bars(c.bins.map(function (b) { b.label = fmt(b.low) + " to " + fmt(b.high); return b; }), function (b) { return b.label; }, function (b) { addFilter({ column: c.column, test: "between", low: String(b.low), high: String(b.high) }); showTab("data"); }); }
+      if (c.months) { box.appendChild(el("p", { "class": "mut sm", text: "Rows per month:" })); bars(c.months.map(function (m) { m.label = m.month; return m; }), function (m) { return m.label; }, null); }
+      if (c.top && c.top.length) { box.appendChild(el("p", { "class": "mut sm", text: "Most common values (click to show only those rows):" })); bars(c.top.map(function (v) { v.label = v.value; return v; }), function (v) { return v.value; }, function (v) { addFilter({ column: c.column, test: "in", values: [v.value] }); }); }
+      var x = el("button", { type: "button", "class": "quiet", text: "Close" }); x.addEventListener("click", function () { box.hidden = true; }); box.appendChild(x);
+      box.scrollIntoView({ block: "nearest" });
+    });
+  }
+  var qTimer = null;
+  $("dq").addEventListener("input", function () { clearTimeout(qTimer); qTimer = setTimeout(function () { dv.q = $("dq").value.trim(); dv.offset = 0; loadData(); }, 250); });
+  $("dprev").addEventListener("click", function () { dv.offset = Math.max(0, dv.offset - DPAGE); loadData(); });
+  $("dnext").addEventListener("click", function () { dv.offset += DPAGE; loadData(); });
+  $("dftest").addEventListener("change", function () {
+    var t = $("dftest").value; $("dfv1").hidden = t === "missing" || t === "present"; $("dfv2").hidden = t !== "between";
+    $("dfv1").placeholder = t === "between" ? "from" : "value";
+  });
+  $("dfilter").addEventListener("submit", function (e) {
+    e.preventDefault();
+    var col = $("dfcol").value, t = $("dftest").value, v1 = $("dfv1").value.trim(), v2 = $("dfv2").value.trim(), f = { column: col, test: t };
+    if (!col) return;
+    if (t === "in" || t === "not_in") { if (!v1) { say("error", "Type the value to look for.", "dmsg"); return; } f.values = [v1]; }
+    else if (t === "contains") { if (!v1) { say("error", "Type the text to look for.", "dmsg"); return; } f.value = v1; }
+    else if (t === "between") { if (!v1 && !v2) { say("error", "Type a start, an end, or both.", "dmsg"); return; } if (v1) f.low = v1; if (v2) f.high = v2; }
+    say("", "", "dmsg"); $("dfv1").value = ""; $("dfv2").value = "";
+    addFilter(f);
+  });
+  // called after every state change: a new file starts a fresh view; cleaning only reloads it
+  function dataSync(state) {
+    var key = state.source.name + "|" + state.source.rows + "|" + state.source.columns;
+    if (key !== dv.key) { dv.key = key; dv.offset = 0; dv.sort = null; dv.desc = false; dv.q = ""; dv.filters = []; $("dq").value = ""; $("dsum").hidden = true; }
+    dv.stale = true;
+    if (!$("p-data").hidden) loadData();
+  }
 
   // ---- tables and results ---------------------------------------------------------------------
   var COLLAPSED_ROWS = 12;
@@ -567,6 +767,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
 
   function renderAll(state) {
     last = state;
+    dataSync(state);
     $("start").hidden = true; $("work").hidden = false; $("tabs").hidden = false; $("del").hidden = false;
     var sb = $("sample"); sb.hidden = !state.sample; sb.textContent = state.sample ? state.sample.text : "";
     $("srcinfo").textContent = state.source.name + " - " + state.source.rows + " rows, " + state.source.columns + " columns";

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — workspace: Data tab (2026-12-24)
+- New **Data** tab: the rows of the working copy like a spreadsheet. Click a column title to sort (numbers as numbers, dates as dates, empty cells always last), search every column, add filters (is / is not / between / contains / is empty / is not empty), see a per-column summary (spread of numbers, rows per month, most common values; click a bar or value to filter), page through the rows and download the current view as CSV (formula-looking cells neutralised like other exports).
+- "Keep only these rows" turns the is / is not / between filters into normal, independently checked, undoable cleaning steps. Search and contains / empty filters only change the view.
+- The view never changes the data and its figures are not independently checked results; the page says so. Routes: `GET /api/data`, `/api/data.csv`, `/api/column`. Engine: `sie.workspace.datatable`, tested against plain pandas.
+
 ## Unreleased — workspace: layout polish from a screen recording (2026-12-23)
 - Predict: each model card now takes the full width, so the comparison table (including ROC-AUC) is no longer cut off and needs no sideways scrolling.
 - Explore: the long list of supported requests is folded under "What can I ask?".

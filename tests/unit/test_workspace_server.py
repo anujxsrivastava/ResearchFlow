@@ -515,3 +515,26 @@ def test_unverified_analysis_is_not_exported_as_png(client, monkeypatch):
 
 def test_pdf_report_before_any_file_is_a_clear_404(client):
     assert client.call("GET", "/api/export/report.pdf")[0] == 404
+
+
+def test_data_routes_page_sort_filter_download_and_refuse(client):
+    assert client.call("GET", "/api/data")[0] == 404  # nothing loaded yet
+    client.upload()
+    status, page = client.json("GET", "/api/data?sort=units&dir=desc&limit=2")
+    assert status == 200 and page["total"] == page["matching"] and len(page["rows"]) == 2
+    units = [r[page["columns"].index({"name": "units", "type": "integer"})] for r in page["rows"]]
+    assert float(units[0]) >= float(units[1])
+    flt = json.dumps([{"column": "region", "test": "in", "values": ["North"]}])
+    status, page = client.json("GET", "/api/data?filters=" + flt.replace(" ", "%20"))
+    assert status == 200 and page["matching"] < page["total"]
+    assert all(r[0] == "North" for r in page["rows"])
+    status, body, headers = client.call("GET", "/api/data.csv?sort=units")
+    assert status == 200 and headers["content-type"].startswith("text/csv")
+    assert body.splitlines()[0] == b"region,product,sold_on,units,revenue"
+    status, col = client.json("GET", "/api/column?name=units")
+    assert status == 200 and col["numbers"]["min"] <= col["numbers"]["max"]
+    assert client.json("GET", "/api/column?name=nope")[0] == 422
+    assert client.json("GET", "/api/data?limit=9999")[0] == 422
+    assert client.json("GET", "/api/data?limit=x")[0] == 400
+    assert client.json("GET", "/api/data?filters=%7Bnot")[0] == 400
+    assert client.call("GET", "/api/data", host="evil.example")[0] in (400, 403)
