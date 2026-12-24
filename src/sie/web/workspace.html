@@ -214,6 +214,8 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
           <option value="remove_duplicates">Remove duplicate rows</option>
           <option value="text_to_number">Convert text to numbers (1,234.5)</option>
           <option value="text_to_number_eu">Convert text to numbers (1.234,5)</option>
+          <option value="text_to_number_sym">Convert text to numbers, ignoring $, spaces and % ($1,234.5 or 5%)</option>
+          <option value="standardise_text">Merge spelling variants (North, north, North )</option>
           <option value="text_to_date_dmy">Convert text to dates (day/month/year, 31/12/2025)</option>
           <option value="text_to_date_mdy">Convert text to dates (month/day/year, 12/31/2025)</option>
           <option value="text_to_date_dmy_dash">Convert text to dates (day-month-year, 31-12-2025)</option>
@@ -890,6 +892,8 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
       case "drop_column": return { op: "drop_column", column: col };
       case "remove_duplicates": return { op: "remove_duplicates" };
       case "text_to_number": return { op: "text_to_number", column: col, decimal: ".", thousands: "," };
+      case "text_to_number_sym": return { op: "text_to_number", column: col, decimal: ".", thousands: ",", symbols: true };
+      case "standardise_text": return { op: "standardise_text", column: col };
       case "text_to_number_eu": return { op: "text_to_number", column: col, decimal: ",", thousands: "." };
       case "text_to_date_dmy": return { op: "text_to_date", column: col, format: "%d/%m/%Y" };
       case "text_to_date_mdy": return { op: "text_to_date", column: col, format: "%m/%d/%Y" };

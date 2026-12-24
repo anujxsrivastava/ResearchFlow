@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — cleaning: spelling variants and symbol-laden numbers (2026-12-24)
+- New step **Merge spelling variants** (`standardise_text`): "North", "north", "North " and "NORTH" become one value (the most frequent spelling; a tie goes to the one seen first; empty cells stay empty). Suggested when it would reduce the number of groups, so region-wise totals are no longer split.
+- **Convert text to numbers** can now ignore currency signs ($ € £ ₹ ¥), spaces and % signs (`symbols`). "5%" becomes 5, not 0.05; the log says so. Suggested for columns that are numbers once those signs are ignored.
+- Both are logged, undoable and re-done by the independent cleaning check. Also in the Clean tab's action list.
+
 ## Unreleased — workspace: Data tab (2026-12-24)
 - New **Data** tab: the rows of the working copy like a spreadsheet. Click a column title to sort (numbers as numbers, dates as dates, empty cells always last), search every column, add filters (is / is not / between / contains / is empty / is not empty), see a per-column summary (spread of numbers, rows per month, most common values; click a bar or value to filter), page through the rows and download the current view as CSV (formula-looking cells neutralised like other exports).
 - "Keep only these rows" turns the is / is not / between filters into normal, independently checked, undoable cleaning steps. Search and contains / empty filters only change the view.
