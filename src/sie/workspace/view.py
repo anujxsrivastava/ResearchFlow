@@ -28,6 +28,20 @@ def _table(item: AnalysisItem) -> dict[str, Any]:
     }
 
 
+def _group_candidates(columns: list[Any]) -> dict[str, Any]:
+    """Columns whose values repeat across rows (a patient, a user, a site): rows sharing a value can be
+    kept together when testing a model. ``suggested`` is an id-named one, which is where leakage hides."""
+    from sie.workspace.modeling import MIN_GROUPS, _looks_like_id_name
+
+    names = [
+        c.name
+        for c in columns
+        if c.type in ("integer", "text") and MIN_GROUPS <= c.distinct <= 0.8 * c.non_null
+    ]
+    id_like = [n for n in names if _looks_like_id_name(n)]
+    return {"candidates": names[:30], "suggested": id_like[0] if id_like else None}
+
+
 def _group_column(spec: dict[str, Any]) -> str | None:
     """The data column a grouped result is split by (what a click on one group may keep), if there is one."""
     column = spec.get("column") if spec.get("op") == "value_counts" else spec.get("by")
@@ -238,6 +252,7 @@ def session_view(session: Session) -> dict[str, Any]:
             {"name": c.name, "type": c.type, "distinct": c.distinct, "non_null": c.non_null}
             for c in ws.profile.column_profiles
         ],
+        "model_groups": _group_candidates(ws.profile.column_profiles),
         "cards": [
             {"id": c.id, "label": c.label, "value": c.value, "detail": c.detail}
             for c in ws.cards

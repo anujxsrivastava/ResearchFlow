@@ -216,8 +216,11 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
         <select id="mtarget"></select>
         <label class="sr" for="mtime">How to test</label>
         <select id="mtime"></select>
+        <label class="sr" for="mgroup">Rows belong to</label>
+        <select id="mgroup" title="Rows with the same value (one patient, one user) stay together on one side of the test"></select>
         <button class="primary" id="mgo" type="submit">Compare models</button>
       </form>
+      <p id="gnote" class="mut sm" hidden></p>
       <div id="modelmsg" role="status" aria-live="polite"></div>
     </div>
     <div id="models" class="stack"></div>
@@ -629,6 +632,14 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
     });
     if (tkeep) tsel.value = tkeep;
     tsel.hidden = tsel.options.length < 2;
+    var gsel = $("mgroup"), gkeep = gsel.value, mg = (last && last.model_groups) || { candidates: [], suggested: null };
+    clear(gsel);
+    gsel.appendChild(el("option", { value: "", text: "Each row is separate" }));
+    mg.candidates.forEach(function (n) { gsel.appendChild(el("option", { value: n, text: "Keep each " + n + " together" })); });
+    gsel.value = gkeep && mg.candidates.indexOf(gkeep) >= 0 ? gkeep : (gkeep === "" && gsel.dataset.touched ? "" : (mg.suggested || ""));
+    gsel.hidden = mg.candidates.length === 0;
+    $("gnote").hidden = !(mg.suggested && gsel.value === mg.suggested);
+    $("gnote").textContent = mg.suggested ? mg.suggested + " repeats across rows, so each " + mg.suggested + " is kept entirely in training or entirely in the test. Choose \"Each row is separate\" to turn that off." : "";
     var few = last && last.cleaning.rows_now < 20;
     $("mgo").disabled = !!few;
     $("mfew").hidden = !few;
@@ -891,12 +902,15 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
     e.preventDefault();
     sendClean(stepFor($("cact").value, $("ccol").value, $("cval").value), "cleanformmsg");
   });
+  // the two ways to test exclude each other
+  $("mgroup").addEventListener("change", function () { this.dataset.touched = "1"; if (this.value) $("mtime").value = ""; $("gnote").hidden = true; });
+  $("mtime").addEventListener("change", function () { if (this.value) $("mgroup").value = ""; $("gnote").hidden = true; });
   $("modelform").addEventListener("submit", function (e) {
     e.preventDefault();
     var t = $("mtarget").value;
     var box = $("modelmsg"); clear(box);
     box.appendChild(el("p", { "class": "mut", text: "Fitting and comparing models..." }));
-    api("POST", "/api/model", JSON.stringify({ target: t === "" ? null : t, time: t === "" || $("mtime").value === "" ? null : $("mtime").value }), JSONH).then(function (r) {
+    api("POST", "/api/model", JSON.stringify({ target: t === "" ? null : t, time: t === "" || $("mtime").value === "" ? null : $("mtime").value, group: t === "" || $("mgroup").value === "" || $("mgroup").value === t ? null : $("mgroup").value }), JSONH).then(function (r) {
       clear(box);
       if (!r.ok) { say("error", r.json.error || "The request failed.", "modelmsg"); return; }
       var step = r.json.step;

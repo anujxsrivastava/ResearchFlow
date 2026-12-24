@@ -61,7 +61,7 @@ def test_an_id_named_column_that_repeats_across_rows_is_left_out_with_the_warnin
     ds = open_dataset(("\n".join(lines) + "\n").encode(), "r.csv", LoadOptions(), Limits())
     rep, _ = md.run_model(ds, profile(ds), md.ModelSpec("y"))
     reason = next(e["reason"] for e in rep.excluded if e["column"] == "patient_id")
-    assert "split by id" in reason and "patient_id" not in [f["column"] for f in rep.features]
+    assert "keeping" in reason and "patient_id" not in [f["column"] for f in rep.features]
 
 
 def test_numbers_with_and_without_thousands_separators_are_offered_for_conversion():

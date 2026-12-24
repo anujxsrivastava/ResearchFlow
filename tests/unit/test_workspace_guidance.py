@@ -160,3 +160,21 @@ def test_model_cards_use_the_full_width_and_a_tab_click_clears_the_old_answer(pa
     assert len(cols.split()) == 1  # one card per row
     page.click("#t-explore")
     assert "What can I ask?" in page.inner_text("#p-explore")
+
+
+def test_predict_offers_to_keep_each_patient_together_and_uses_it(page):
+    sys_path = __import__("sys").path
+    sys_path.insert(0, str(__import__("pathlib").Path(__file__).parent))
+    from test_workspace_group_split import _patients
+
+    page.csv.write_bytes(_patients(40, 6))
+    _load(page)
+    page.click("#t-predict")
+    assert page.locator("#mgroup").is_visible()
+    assert page.locator("#mgroup").input_value() == "patient_id"  # an id that repeats is suggested
+    assert "kept entirely in training or entirely in the test" in page.inner_text("#gnote")
+    page.select_option("#mtarget", "outcome")
+    page.click("#mgo")
+    page.wait_for_selector("#models article", timeout=60000)
+    assert "group holdout" in page.inner_text("#models").lower()
+    assert page.problems == []

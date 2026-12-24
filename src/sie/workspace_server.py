@@ -17,7 +17,7 @@ Routes
   POST   /api/clear              take every asked result off the page (cleaning steps stay)
   GET    /api/samples            the fixed list of made-up example files
   POST   /api/sample             {"name": "sales"} load one of them (replaces the session)
-  POST   /api/model              {"target": "column" | null}  compare models (null = find groups)
+  POST   /api/model              {"target": "column" | null, "time": col?, "group": col?}  compare models (null = find groups)
   GET    /api/export/<id>.csv|.xlsx|.svg|.png   one verified analysis (unverified ones are refused)
   GET    /api/export/report.html the self-contained report
   GET    /api/export/report.pdf  the same report as a PDF
@@ -396,6 +396,7 @@ class Handler(BaseHTTPRequestHandler):
             doc = json.loads(body.decode("utf-8"))
             target = doc["target"]
             time_column = doc.get("time")
+            group_column = doc.get("group")
         except (ValueError, KeyError, TypeError, AttributeError):
             self._error(400, 'Send {"target": "column name" or null}.')
             return
@@ -409,6 +410,14 @@ class Handler(BaseHTTPRequestHandler):
         ):
             self._error(400, '"time" must be a date column name or null.')
             return
+        if group_column is not None and (
+            not isinstance(group_column, str) or not group_column.strip() or len(group_column) > 200
+        ):
+            self._error(400, '"group" must be a column name or null.')
+            return
+        if group_column is not None and time_column is not None:
+            self._error(400, "Choose either a time column or a group column, not both.")
+            return
         with self.state.lock:
             session = self.state.session
             if session is None:
@@ -416,6 +425,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if target is None:
                 request = "Find groups"
+            elif group_column is not None:
+                request = f"Predict {target} keeping {group_column} together"
             elif time_column is None:
                 request = f"Predict {target}"
             else:
