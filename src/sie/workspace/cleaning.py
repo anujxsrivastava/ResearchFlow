@@ -79,6 +79,17 @@ class TextToNumber(_Step):
     column: _COL
     decimal: Literal[".", ","] = "."
     thousands: Literal["", ",", ".", " ", "'"] = ""
+    # also ignore currency signs ($ € £ ₹ ¥), spaces and a percent sign; "5%" becomes 5, not 0.05
+    symbols: bool = False
+
+
+class StandardiseText(_Step):
+    """Make spelling variants of one text column the same value: extra spaces are trimmed and capitals
+    ignored when deciding which values are the same ("North", "north", "North " ). Each group takes its
+    most frequent spelling (a tie goes to the one that appears first). Empty cells stay empty."""
+
+    op: Literal["standardise_text"] = "standardise_text"
+    column: _COL
 
 
 DateFormatName = Literal[
@@ -174,6 +185,7 @@ CleaningStep = (
     | DropColumn
     | RemoveDuplicates
     | TextToNumber
+    | StandardiseText
     | TextToDate
     | FlagOutliers
     | RemoveOutliers
@@ -384,8 +396,21 @@ def _remove_duplicates(ds: Dataset, step: RemoveDuplicates) -> tuple[Dataset, di
     )
 
 
+SYMBOLS = "$€£₹¥%"
+
+
+def _strip_symbols(value: Any) -> Any:
+    if not isinstance(value, str):
+        return value
+    return "".join(ch for ch in value if ch not in SYMBOLS and not ch.isspace())
+
+
 def _text_to_number(ds: Dataset, step: TextToNumber) -> tuple[Dataset, dict[str, Any]]:
     _require(ds.frame, [step.column], "text_to_number")
+    if step.symbols:
+        frame = ds.frame.copy()
+        frame[step.column] = [_strip_symbols(v) for v in frame[step.column].tolist()]
+        ds = replace(ds, frame=frame)
     plan = CleanPlan(
         parse_number=[
             NumberFormat(column=step.column, decimal=step.decimal, thousands=step.thousands)
@@ -402,6 +427,46 @@ def _text_to_number(ds: Dataset, step: TextToNumber) -> tuple[Dataset, dict[str,
     log = next(e for e in result.log if e["operation"] == "parse_number")
     return result.dataset, _entry(
         step, len(ds.frame), len(result.dataset.frame), cells_converted=int(log["cells_changed"])
+    )
+
+
+def _collapse(value: str) -> str:
+    return " ".join(value.split())
+
+
+def _spelling_groups(values: list[str]) -> dict[str, str]:
+    """For each spelling in ``values`` the spelling its group is standardised to."""
+    counts: dict[str, dict[str, int]] = {}
+    for v in values:
+        c = _collapse(v)
+        group = counts.setdefault(c.casefold(), {})
+        group[c] = group.get(c, 0) + 1
+    chosen = {
+        k: max(g, key=lambda spelling: g[spelling]) for k, g in counts.items()
+    }  # first wins a tie
+    return {v: chosen[_collapse(v).casefold()] for v in values}
+
+
+def _standardise_text(ds: Dataset, step: StandardiseText) -> tuple[Dataset, dict[str, Any]]:
+    _require(ds.frame, [step.column], "standardise_text")
+    cells = ds.frame[step.column].tolist()
+    present = [v for v in cells if not _null(v, ds)]
+    if not present or not all(isinstance(v, str) for v in present):
+        raise OperationError(
+            f"{step.column} is not a text column with values to standardise: nothing was changed."
+        )
+    mapping = _spelling_groups(present)
+    new = [v if _null(v, ds) else mapping[v] for v in cells]
+    frame = ds.frame.copy()
+    frame[step.column] = new
+    changed = sum(1 for a, b in zip(cells, new, strict=True) if a != b)
+    return replace(ds, frame=frame), _entry(
+        step,
+        len(ds.frame),
+        len(frame),
+        cells_changed=changed,
+        distinct_before=len(set(present)),
+        distinct_after=len({mapping[v] for v in present}),
     )
 
 
@@ -590,6 +655,7 @@ _RUN = {
     "drop_column": _drop_column,
     "remove_duplicates": _remove_duplicates,
     "text_to_number": _text_to_number,
+    "standardise_text": _standardise_text,
     "text_to_date": _text_to_date,
     "flag_outliers": _flag,
     "remove_outliers": _remove_outliers,
@@ -665,7 +731,19 @@ def describe(entry: dict[str, Any], source_sha256: str) -> str:
     if op == "text_to_number":
         k = entry["cells_converted"]
         noun = "value was" if k == 1 else "values were"
-        return f"{n(k)} {p['column']} {noun} converted from text to numbers."
+        extra = (
+            " Currency signs, spaces and % signs were ignored (5% is now 5)."
+            if p.get("symbols")
+            else ""
+        )
+        return f"{n(k)} {p['column']} {noun} converted from text to numbers.{extra}"
+    if op == "standardise_text":
+        k = entry["cells_changed"]
+        noun = "value was" if k == 1 else "values were"
+        return (
+            f"{n(k)} {p['column']} {noun} standardised: {n(entry['distinct_before'])} different "
+            f"spellings became {n(entry['distinct_after'])} (extra spaces and capitals ignored)."
+        )
     if op == "text_to_date":
         k = entry["cells_converted"]
         noun = "value was" if k == 1 else "values were"
@@ -739,6 +817,8 @@ def step_title(step: CleaningStep) -> str:
         return "Remove duplicate rows"
     if isinstance(step, TextToNumber):
         return f"Convert {step.column} to numbers"
+    if isinstance(step, StandardiseText):
+        return f"Merge spelling variants in {step.column}"
     if isinstance(step, TextToDate):
         return f"Convert {step.column} to dates ({DATE_FORMAT_WORDS[step.format]})"
     if isinstance(step, FlagOutliers):
@@ -777,8 +857,13 @@ def _percent(part: int, whole: int, source: str) -> str:
     )
 
 
-def _plain_numbers(ds: Dataset, column: str) -> str | None:
-    """The separators that make every value of a text column a number, or None."""
+def _plain_numbers(ds: Dataset, column: str, symbols: bool = False) -> str | None:
+    """The separators that make every value of a text column a number, or None. With ``symbols`` the
+    currency signs, spaces and % signs are ignored first."""
+    if symbols:
+        frame = ds.frame.copy()
+        frame[column] = [_strip_symbols(v) for v in frame[column].tolist()]
+        ds = replace(ds, frame=frame)
     values = [v for v in ds.frame[column].tolist() if not _null(v, ds)]
     if not values or not all(isinstance(v, str) for v in values):
         return None
@@ -858,6 +943,38 @@ def suggest(
                         f"Convert {c.name} to numbers",
                         f"Every filled {c.name} value reads as a number but is stored as text.",
                         TextToNumber(column=c.name, decimal=decimal, thousands=thousands),  # type: ignore[arg-type]
+                    )
+                )
+            elif c.type == "text" and (seps := _plain_numbers(ds, c.name, symbols=True)):
+                decimal, thousands = seps.split("|")
+                out.append(
+                    Suggestion(
+                        f"text_to_number:{c.name}",
+                        f"Convert {c.name} to numbers (ignoring $, spaces and %)",
+                        f"Every filled {c.name} value is a number once currency signs, spaces and % "
+                        "signs are ignored. A value like 5% becomes 5 (the sign is dropped, nothing is divided).",
+                        TextToNumber(  # type: ignore[arg-type]
+                            column=c.name, decimal=decimal, thousands=thousands, symbols=True
+                        ),
+                    )
+                )
+    for c in cols:
+        if c.type == "text" and c.non_null and not _plain_numbers(ds, c.name, symbols=True):
+            present = [v for v in ds.frame[c.name].tolist() if not _null(v, ds)]
+            if not present or not all(isinstance(v, str) for v in present):
+                continue
+            distinct = set(present)
+            if len(distinct) > MAX_DISTINCT_DATE_CHECK:
+                continue
+            merged = len(set(_spelling_groups(list(distinct)).values()))
+            if merged < len(distinct):
+                out.append(
+                    Suggestion(
+                        f"standardise_text:{c.name}",
+                        f"Merge spelling variants in {c.name}",
+                        f"{n(len(distinct))} different {c.name} spellings are really {n(merged)}: "
+                        "they differ only in capitals or extra spaces, so totals by group would be split.",
+                        StandardiseText(column=c.name),
                     )
                 )
     for c in cols:

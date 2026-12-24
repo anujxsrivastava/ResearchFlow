@@ -10,6 +10,7 @@ count) makes the cleaning ``unverified``, and the workspace then refuses to expo
 from __future__ import annotations
 
 import math
+import re
 from datetime import date, datetime
 from typing import Any
 
@@ -25,6 +26,7 @@ from sie.workspace.cleaning import (
     FlagOutliers,
     RemoveDuplicates,
     RemoveOutliers,
+    StandardiseText,
     TextToDate,
     TextToNumber,
 )
@@ -53,11 +55,13 @@ def _numeric(series: pd.Series, na: tuple[str, ...]) -> pd.Series:
     return pd.to_numeric(pd.Series(text.tolist(), index=series.index, dtype=object))
 
 
-def _text_number(series: pd.Series, decimal: str, thousands: str) -> pd.Series:
+def _text_number(
+    series: pd.Series, decimal: str, thousands: str, symbols: bool = False
+) -> pd.Series:
     def conv(v: Any) -> Any:
         if not isinstance(v, str):
             return v
-        s = v
+        s = re.sub(r"[\s$€£₹¥%]", "", v) if symbols else v
         if thousands:
             s = s.replace(thousands, "")
         return s.replace(decimal, ".") if decimal != "." else s
@@ -159,7 +163,21 @@ def _expected(frame: pd.DataFrame, step: CleaningStep, na: tuple[str, ...]) -> p
         ]
     if isinstance(step, TextToNumber):
         out = frame.copy()
-        out[step.column] = _text_number(frame[step.column], step.decimal, step.thousands)
+        out[step.column] = _text_number(
+            frame[step.column], step.decimal, step.thousands, step.symbols
+        )
+        return out
+    if isinstance(step, StandardiseText):
+        out = frame.copy()
+        col = frame[step.column]
+        has = ~_isnull(col, na)
+        collapsed = col[has].astype(str).str.split().str.join(" ")
+        key = collapsed.str.casefold()
+        tally = pd.DataFrame({"k": key, "c": collapsed}).groupby(["k", "c"], sort=False).size()
+        best = tally.reset_index(name="n").sort_values("n", ascending=False, kind="stable")
+        pick = best.drop_duplicates("k").set_index("k")["c"]
+        out[step.column] = col.astype(object)
+        out.loc[has, step.column] = key.map(pick)
         return out
     if isinstance(step, TextToDate):
         out = frame.copy()
