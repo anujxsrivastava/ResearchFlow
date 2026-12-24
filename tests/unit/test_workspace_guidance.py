@@ -101,7 +101,8 @@ def test_every_section_explains_itself_and_files_that_are_not_csv_are_explained(
     assert "Save as" in page.inner_text("#msg") and "CSV" in page.inner_text("#msg")
 
 
-# a tiny export with many columns that are completely empty (like a real parts-system dump)
+# a tiny export with many columns that are completely empty (like a real parts-system dump); qty is the
+# same in both rows, so it is a ninth removable column
 TINY = (
     "part_id,qty,name," + ",".join(f"empty{i}" for i in range(8)) + "\n"
     "A1,1,cap hub," + ",".join([""] * 8) + "\n"
@@ -120,9 +121,9 @@ def test_many_suggestions_can_be_applied_and_undone_together(page):
         "() => document.querySelector('#cleanmsg').textContent.includes('suggestions applied')"
     )
     assert len(dialogs) == 1  # one question for the whole batch, not one per column
-    assert "8 of 8" in page.inner_text("#cleanmsg")
-    assert page.locator("#cleanstate ol li").count() == 8
-    page.get_by_role("button", name="Undo the last 8 steps together").click()
+    assert "9 of 9" in page.inner_text("#cleanmsg")
+    assert page.locator("#cleanstate ol li").count() == 9
+    page.get_by_role("button", name="Undo the last 9 steps together").click()
     page.wait_for_function("() => document.querySelectorAll('#cleanstate ol li').length === 0")
     assert page.problems == []
 
