@@ -295,8 +295,10 @@ def test_tabs_show_one_section_and_work_with_the_keyboard(browser, base, tmp_pat
     assert page.locator("#p-overview").is_visible() and page.locator("#p-clean").is_hidden()
     page.focus("#t-overview")
     page.keyboard.press("ArrowRight")
-    assert page.locator("#p-clean").is_visible() and page.locator("#p-overview").is_hidden()
-    assert page.get_attribute("#t-clean", "aria-selected") == "true"
+    assert page.locator("#p-data").is_visible() and page.locator("#p-overview").is_hidden()
+    assert page.get_attribute("#t-data", "aria-selected") == "true"
+    page.keyboard.press("ArrowRight")
+    assert page.locator("#p-clean").is_visible() and page.locator("#p-data").is_hidden()
     page.keyboard.press("End")
     assert page.locator("#p-report").is_visible()
     assert problems == []

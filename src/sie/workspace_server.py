@@ -18,6 +18,9 @@ Routes
   GET    /api/samples            the fixed list of made-up example files
   POST   /api/sample             {"name": "sales"} load one of them (replaces the session)
   POST   /api/model              {"target": "column" | null, "time": col?, "group": col?}  compare models (null = find groups)
+  GET    /api/data               a page of the working copy: offset, limit, sort, dir, q, filters (JSON)
+  GET    /api/data.csv           every row of that same view as a CSV download
+  GET    /api/column?name=...    a quick summary of one column
   GET    /api/export/<id>.csv|.xlsx|.svg|.png   one verified analysis (unverified ones are refused)
   GET    /api/export/report.html the self-contained report
   GET    /api/export/report.pdf  the same report as a PDF
@@ -41,7 +44,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from sie.datasets import DatasetError, Limits
 from sie.datasets.export import table_csv_bytes, table_xlsx_bytes
-from sie.workspace import Session, start_session
+from sie.workspace import Session, datatable, start_session
 from sie.workspace.pdf import build_pdf
 from sie.workspace.raster import render_png
 from sie.workspace.report import build_report
@@ -216,6 +219,8 @@ class Handler(BaseHTTPRequestHandler):
                 session = self.state.session
                 view = session_view(session) if session else None
             self._json(200, view if view is not None else {"loaded": False})
+        elif path in ("/api/data", "/api/data.csv", "/api/column"):
+            self._data(path, parse_qs(parts.query))
         elif path == "/api/export/report.html":
             with self.state.lock:
                 session = self.state.session
@@ -244,6 +249,47 @@ class Handler(BaseHTTPRequestHandler):
             self._error(404, "Not found.")
 
     do_HEAD = do_GET  # noqa: N815
+
+    def _data(self, path: str, q: dict[str, list[str]]) -> None:
+        def one(key: str) -> str | None:
+            return q[key][0] if q.get(key) else None
+
+        try:
+            offset, limit = int(one("offset") or 0), int(one("limit") or 100)
+            raw = one("filters")
+            filters = json.loads(raw) if raw else None
+        except ValueError:
+            self._error(400, "offset and limit must be whole numbers and filters must be JSON.")
+            return
+        view = {
+            "sort": one("sort") or None,
+            "descending": one("dir") == "desc",
+            "query": one("q") or None,
+            "filters": filters,
+        }
+        with self.state.lock:
+            session = self.state.session
+            if session is None:
+                self._error(404, "No file is loaded yet.")
+                return
+            try:
+                if path == "/api/column":
+                    self._json(200, datatable.column_summary(session.workspace, one("name") or ""))
+                    return
+                if path == "/api/data":
+                    self._json(
+                        200, datatable.page(session.workspace, offset=offset, limit=limit, **view)
+                    )
+                    return
+                frame = datatable.export_frame(session.workspace, **view)
+                body, _ = table_csv_bytes(frame)
+            except datatable.DataViewError as exc:
+                self._error(422, str(exc))
+                return
+        self._send(
+            200, body, "text/csv; charset=utf-8",
+            {"Content-Disposition": 'attachment; filename="data_view.csv"'},
+        )  # fmt: skip
 
     def _export(self, item_id: str, ext: str) -> None:
         with self.state.lock:

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — workspace: Data tab (2026-12-24)
+- New **Data** tab: the rows of the working copy like a spreadsheet. Click a column title to sort (numbers as numbers, dates as dates, empty cells always last), search every column, add filters (is / is not / between / contains / is empty / is not empty), see a per-column summary (spread of numbers, rows per month, most common values; click a bar or value to filter), page through the rows and download the current view as CSV (formula-looking cells neutralised like other exports).
+- "Keep only these rows" turns the is / is not / between filters into normal, independently checked, undoable cleaning steps. Search and contains / empty filters only change the view.
+- The view never changes the data and its figures are not independently checked results; the page says so. Routes: `GET /api/data`, `/api/data.csv`, `/api/column`. Engine: `sie.workspace.datatable`, tested against plain pandas.
+
 ## Unreleased — models: ranked by ROC-AUC, and rows of one patient/user kept together (2026-12-24)
 - Classification models are now ranked by ROC-AUC (threshold-free, so a rare class is not ignored); macro F1 is the fall-back when AUC cannot be computed for every model. Regression stays on RMSE. The chosen metric is stated in the evaluation line. A best ROC-AUC under 0.60 is reported as "close to a coin flip".
 - Effect on the files used for testing: hospital visits now picks logistic regression, ROC-AUC 0.77 (it was hard to see signal by F1); ad clicks ROC-AUC 0.59 gets the coin-flip warning; Titanic now picks random forest (AUC 0.834, F1 0.790) where gradient boosting was picked before (AUC 0.848, F1 0.810) - the choice is made inside the training rows, so the test score of the choice can be a little lower.
