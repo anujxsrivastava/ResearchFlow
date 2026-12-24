@@ -146,3 +146,17 @@ def test_the_ask_bar_example_uses_your_own_columns_and_unknown_columns_list_the_
     page.press("#ask", "Enter")
     page.wait_for_selector("#answer .msg.error")
     assert "The columns in your file: part_id" in page.inner_text("#answer")
+
+
+def test_model_cards_use_the_full_width_and_a_tab_click_clears_the_old_answer(page):
+    _load(page)
+    page.fill("#ask", "banana smoothie please")
+    page.press("#ask", "Enter")
+    page.wait_for_selector("#answer .msg.error")
+    page.click("#t-predict")
+    assert page.locator("#answer .msg").count() == 0  # the banner belonged to the other tab
+    assert page.evaluate("getComputedStyle(document.getElementById('models')).display") == "grid"
+    cols = page.evaluate("getComputedStyle(document.getElementById('models')).gridTemplateColumns")
+    assert len(cols.split()) == 1  # one card per row
+    page.click("#t-explore")
+    assert "What can I ask?" in page.inner_text("#p-explore")

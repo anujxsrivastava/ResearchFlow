@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased — workspace: layout polish from a screen recording (2026-12-23)
+- Predict: each model card now takes the full width, so the comparison table (including ROC-AUC) is no longer cut off and needs no sideways scrolling.
+- Explore: the long list of supported requests is folded under "What can I ask?".
+- Clicking a tab clears the previous answer banner, which belonged to the tab you were on. (A new answer is still shown after you ask.)
+
 ## Unreleased — launchers repair a broken install (2026-12-23)
 - The launch scripts now test `import sie` instead of looking for `sie.exe`, repair a half-removed install (the `WinError 32` case, which leaves `sie.exe` behind with no package) and start the app with `python -m sie.cli`, which now works (`sie.cli` gets a `__main__` guard). A failure to start no longer prints "stopped, you can close this window".
 - Checked on Linux with a deliberately broken `.venv`; the Windows file is still unrun on Windows.

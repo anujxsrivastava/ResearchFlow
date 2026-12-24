@@ -51,7 +51,7 @@ input[type=text]{width:100%}input.narrow{width:14rem}
 .askbar form{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:var(--sh)}
 .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(11rem,1fr));gap:12px}
 .cards .card{padding:12px 14px}.cards .v{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,26rem),1fr));gap:14px}
+.stack{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,26rem),1fr));gap:14px}
 .an img{max-width:100%;height:auto;display:block}
 .guide3{display:grid;grid-template-columns:repeat(auto-fit,minmax(14rem,1fr));gap:12px;margin:8px 0 10px}
 button.gbtn{display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start;text-align:left;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--card);box-shadow:var(--sh);transition:border-color .15s,transform .15s}
@@ -198,7 +198,8 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
   <section id="p-explore" role="tabpanel" aria-labelledby="t-explore" hidden>
     <div class="row"><h2 class="grow">Your results</h2><button id="clearres" type="button" hidden>Clear all results</button></div>
     <details class="help"><summary>What is this?</summary><p>Ask a question about your data in plain words using the bar at the top. The answer is a chart and a table, and every number is checked a second way before it is shown.</p></details>
-    <p class="mut sm">Newest first. Supported: Compare / Sum / Average / Median / Minimum / Maximum &lt;measure&gt; by &lt;column&gt;; Trend of &lt;measure&gt; by day, month, quarter or year; Top &lt;N&gt; &lt;column&gt; by &lt;measure&gt;; Count by &lt;column&gt;; Rate of &lt;0/1 column&gt; by &lt;column&gt;; Show as bar, line or table; only / exclude filters. "Compare" means the sum. Joins are not supported.</p>
+    <p class="mut sm">Newest first.</p>
+    <details class="help"><summary>What can I ask?</summary><p>Supported: Compare / Sum / Average / Median / Minimum / Maximum &lt;measure&gt; by &lt;column&gt;; Trend of &lt;measure&gt; by day, month, quarter or year; Top &lt;N&gt; &lt;column&gt; by &lt;measure&gt;; Count by &lt;column&gt;; Rate of &lt;0/1 column&gt; by &lt;column&gt;; Show as bar, line or table; only / exclude filters. "Compare" means the sum. Joins are not supported.</p></details>
     <div id="none" class="msg" hidden>Nothing asked yet. Type a request in the bar above<span id="nonetry">, or try:</span><div id="nonechips"></div></div>
     <div id="analyses" class="grid"></div>
     <details class="panel"><summary>Request history</summary><ol id="history" class="mut sm"></ol></details>
@@ -219,7 +220,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
       </form>
       <div id="modelmsg" role="status" aria-live="polite"></div>
     </div>
-    <div id="models" class="grid"></div>
+    <div id="models" class="stack"></div>
   </section>
 
   <section id="p-report" role="tabpanel" aria-labelledby="t-report" hidden>
@@ -288,7 +289,8 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
       if (on && focus) b.focus();
     });
   }
-  $("tabs").addEventListener("click", function (e) { var b = e.target.closest("button[data-tab]"); if (b) showTab(b.getAttribute("data-tab")); });
+  // a click on a tab clears the last answer banner, which belonged to the tab you were on
+  $("tabs").addEventListener("click", function (e) { var b = e.target.closest("button[data-tab]"); if (b) { clear($("answer")); showTab(b.getAttribute("data-tab")); } });
   $("tabs").addEventListener("keydown", function (e) {
     var cur = TABS.indexOf(document.activeElement.getAttribute("data-tab")); if (cur < 0) return;
     var to = e.key === "ArrowRight" ? (cur + 1) % TABS.length : e.key === "ArrowLeft" ? (cur + TABS.length - 1) % TABS.length : e.key === "Home" ? 0 : e.key === "End" ? TABS.length - 1 : -1;
