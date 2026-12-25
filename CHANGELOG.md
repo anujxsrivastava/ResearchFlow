@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — cleaning: "which column to remove" suggestions (2026-12-24)
+- Clean now also suggests removing a column that has the same value in every row, a column with a different value in almost every row (an id such as `order_id`, or free text; only for 20+ rows), and a column that repeats another column cell for cell (`amount_copy`).
+- The constant-column suggestion is safe and part of "Apply all". The other two are judgement calls (an id may be needed to look rows up): they are marked "(your call)" and are **not** included in "Apply all".
+
 ## Unreleased — cleaning: spelling variants and symbol-laden numbers (2026-12-24)
 - New step **Merge spelling variants** (`standardise_text`): "North", "north", "North " and "NORTH" become one value (the most frequent spelling; a tie goes to the one seen first; empty cells stay empty). Suggested when it would reduce the number of groups, so region-wise totals are no longer split.
 - **Convert text to numbers** can now ignore currency signs ($ € £ ₹ ¥), spaces and % signs (`symbols`). "5%" becomes 5, not 0.05; the log says so. Suggested for columns that are numbers once those signs are ignored.

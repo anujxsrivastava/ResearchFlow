@@ -971,16 +971,16 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
       box.appendChild(u);
     } else { box.appendChild(el("p", { "class": "mut", text: "No cleaning applied yet." })); }
     var sg = $("suggest"); clear(sg); clear($("bulk"));
-    var shownCount = 0, visible = c.suggestions.filter(function (x) { return !skipped[x.id]; });
+    var shownCount = 0, visible = c.suggestions.filter(function (x) { return !skipped[x.id] && !x.optional; });
     if (visible.length >= 2) {
       var all = el("button", { type: "button", "class": "primary", text: "Apply all " + visible.length + " suggestions" });
       all.addEventListener("click", function () { applyAll(visible.map(function (x) { return x.step; })); });
-      $("bulk").appendChild(all); $("bulk").appendChild(el("span", { "class": "mut sm", text: "  one confirmation; you can undo them all together" }));
+      $("bulk").appendChild(all); $("bulk").appendChild(el("span", { "class": "mut sm", text: "  one confirmation; you can undo them all together" + (c.suggestions.some(function (x) { return x.optional && !skipped[x.id]; }) ? ". Suggestions marked 'your call' are not included." : "") }));
     }
     c.suggestions.forEach(function (x) {
       if (skipped[x.id]) return;
       shownCount += 1;
-      var li = el("li", {}, [el("strong", { text: x.label }), el("span", { "class": "mut", text: " - " + x.reason + " " })]);
+      var li = el("li", {}, [el("strong", { text: x.label }), el("span", { "class": "mut", text: (x.optional ? " (your call) - " : " - ") + x.reason + " " })]);
       var ap = el("button", { type: "button", "class": "primary", text: "Apply" });
       ap.addEventListener("click", function () { sendClean(x.step, "cleanmsg"); });
       var sk = el("button", { type: "button", text: "Skip" });

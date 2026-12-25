@@ -837,12 +837,14 @@ class Suggestion:
     label: str
     reason: str
     step: CleaningStep
+    optional: bool = False  # a judgement call: shown, but left out of "Apply all"
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
             "label": self.label,
             "reason": self.reason,
+            "optional": self.optional,
             "step": self.step.model_dump(mode="json"),
         }
 
@@ -887,6 +889,102 @@ def _plain_numbers(ds: Dataset, column: str, symbols: bool = False) -> str | Non
             continue
         return f"{decimal}|{thousands}"
     return None
+
+
+MIN_ROWS_FOR_UNIQUE = 20  # fewer rows than this: "every value is different" says nothing
+UNIQUE_SHARE = 0.95
+_ID_WORD_SET = {"id", "ids", "uuid", "guid", "key", "code", "number", "no", "num", "ref", "index"}
+
+
+def _id_like_name(name: str) -> bool:
+    words = "".join(ch if ch.isalnum() else " " for ch in name.lower()).split()
+    return bool(set(words) & _ID_WORD_SET) or name.lower().endswith("id")
+
+
+def _cell_key(value: Any, ds: Dataset) -> Any:
+    """What a cell is for the question "is this column a copy of that one?": null, a number or text."""
+    if _null(value, ds):
+        return None
+    if isinstance(value, bool):
+        return str(value)
+    if isinstance(value, int | float):
+        return float(value)
+    text = str(value).strip()
+    try:
+        return float(text)
+    except ValueError:
+        return text
+
+
+def _copies(ds: Dataset, names: list[str]) -> dict[str, str]:
+    """column -> the earlier column it repeats cell for cell (empty cells in the same rows)."""
+    seen: dict[tuple[Any, ...], str] = {}
+    out: dict[str, str] = {}
+    for name in names:
+        key = tuple(_cell_key(v, ds) for v in ds.frame[name].tolist())
+        if key in seen:
+            out[name] = seen[key]
+        else:
+            seen[key] = name
+    return out
+
+
+def _unused_column_suggestions(
+    ds: Dataset, profile: ProfileResult, taken: set[str], n: Any
+) -> list[Suggestion]:
+    """Columns that cannot help an analysis: one value everywhere, one different value per row, or a
+    repeat of another column. Each is a proposal only; unique and repeated columns are judgement calls."""
+    out: list[Suggestion] = []
+    rows = profile.rows
+    constant = set(profile.constant_columns)
+    for c in profile.column_profiles:
+        if c.name in taken or not c.non_null:
+            continue
+        if c.name in constant:
+            value = str(ds.frame[c.name].iloc[0])[:40]
+            out.append(
+                Suggestion(
+                    f"drop_column:{c.name}",
+                    f"Remove column {c.name}",
+                    f"Every row has the same {c.name} ({value}), so it cannot tell rows apart.",
+                    DropColumn(column=c.name),
+                )
+            )
+        elif (
+            rows >= MIN_ROWS_FOR_UNIQUE
+            and c.distinct >= UNIQUE_SHARE * c.non_null
+            and c.non_null >= UNIQUE_SHARE * rows
+            and (
+                (c.type in ("integer", "text") and _id_like_name(c.name))
+                or (c.type == "text" and c.distinct == c.non_null)
+            )
+        ):
+            out.append(
+                Suggestion(
+                    f"drop_column:{c.name}",
+                    f"Remove column {c.name}",
+                    f"Almost every {c.name} value is different ({n(c.distinct)} of {n(rows)} rows), so "
+                    "it cannot be grouped or compared; it only labels rows. Keep it if you need it to "
+                    "look rows up.",
+                    DropColumn(column=c.name),
+                    optional=True,
+                )
+            )
+    already = {s.id.split(":", 1)[1] for s in out} | taken
+    names = [c.name for c in profile.column_profiles if c.non_null]
+    for name, original in _copies(ds, names).items():
+        if name in already or original in already:
+            continue
+        out.append(
+            Suggestion(
+                f"drop_column:{name}",
+                f"Remove column {name}",
+                f"{name} repeats {original} in every row, so it adds nothing.",
+                DropColumn(column=name),
+                optional=True,
+            )
+        )
+    return out
 
 
 def _date_formats_that_fit(ds: Dataset, column: str) -> list[str]:
@@ -1055,4 +1153,6 @@ def suggest(
                         FlagOutliers(column=c.name),
                     )
                 )
+    taken = {x.id.split(":", 1)[1] for x in out if x.id.startswith("drop_column:")}
+    out.extend(_unused_column_suggestions(ds, profile, taken, n))
     return out
