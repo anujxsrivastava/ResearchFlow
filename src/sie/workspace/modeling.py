@@ -52,6 +52,8 @@ ALMOST_EMPTY = 0.5
 TEST_SIZE = 0.25
 FOLDS = 5
 FEW_TEST_GROUPS = 30  # fewer test-side groups than this make the scores noisy
+LEAK_SCORE = 0.99  # a best ROC-AUC (or R-squared) this high is suspiciously perfect
+LEAK_SINGLE = 0.98  # one column that alone reaches this is named as the likely giveaway
 CHANCE_AUC = 0.60  # a best ROC-AUC under this is called close to a coin flip
 CLUSTER_MAX_ROWS = 3000
 CLUSTER_KS = (2, 3, 4, 5, 6)
@@ -301,6 +303,40 @@ def _determines_target(s: pd.Series, y: pd.Series, ctype: str, problem: str) -> 
         pure = y.groupby(s.astype(str)).nunique().max() == 1
         return bool(pure and y.nunique() > 1 and distinct > 1)
     return False
+
+
+def _giveaways(
+    X: pd.DataFrame, y: np.ndarray, numeric: list[str], categorical: list[str], classes: list[str]
+) -> list[str]:
+    """Predictors that alone almost give the target away (a column made from it, or only known after
+    the outcome). Checked on the training rows only."""
+    from sklearn.metrics import roc_auc_score
+
+    found: list[str] = []
+    yv = pd.Series(y).reset_index(drop=True)
+    for name in numeric:
+        col = pd.to_numeric(X[name], errors="coerce").reset_index(drop=True)
+        ok = col.notna()
+        if ok.sum() < MIN_ROWS or col[ok].nunique() < 2:
+            continue
+        if not classes:
+            both = np.asarray(col[ok], dtype=float), np.asarray(yv[ok], dtype=float)
+            if both[1].std() > 0 and abs(float(np.corrcoef(*both)[0, 1])) >= LEAK_SINGLE:
+                found.append(name)
+        elif len(classes) == 2 and set(yv[ok].tolist()) == set(classes):
+            auc = roc_auc_score(yv[ok] == classes[1], col[ok])
+            if max(auc, 1 - auc) >= LEAK_SINGLE:
+                found.append(name)
+    if classes:
+        for name in categorical:
+            col = X[name].astype(str).reset_index(drop=True)
+            distinct = col.nunique()
+            if distinct < 2 or distinct > MAX_CATEGORIES or len(col) / distinct < 5:
+                continue
+            majority = yv.groupby(col).agg(lambda v: v.value_counts().iloc[0]).sum()
+            if majority / len(col) >= LEAK_SINGLE:
+                found.append(name)
+    return found
 
 
 # -- numeric helpers ----------------------------------------------------------------------------------
@@ -864,6 +900,20 @@ def run_model(ds: Dataset, profile: ProfileResult, spec: ModelSpec) -> tuple[Mod
         warnings.append(
             f"The best ROC-AUC inside the training rows is {best_auc:.2f}; 0.50 is a coin flip. The "
             "models find little signal here, so do not rely on their predictions."
+        )
+    top = best_entry["selection"].get("roc_auc" if classes else "r2")
+    if best != base_entry["name"] and top is not None and top >= LEAK_SCORE:
+        names = _giveaways(X_train, y_train, numeric, categorical, classes)
+        warnings.append(
+            f"The score is almost perfect ({top:.3f} inside the training rows). Real data is rarely "
+            "this predictable: a predictor is probably made from the target or is only known after the "
+            "outcome (leakage), so the model would not work on new cases."
+            + (
+                f" Columns that alone almost give the answer away: {', '.join(names)}. "
+                "Remove them and run again."
+                if names
+                else " No single column stands out; look at columns that are calculated from others."
+            )
         )
     if best == base_entry["name"]:
         warnings.append(
