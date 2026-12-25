@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — models: "too good to be true" warning (2026-12-25)
+- When the best model's ROC-AUC (or R-squared for numbers) is 0.99 or higher, the model card now warns that the score is almost perfect and probably comes from leakage (a predictor made from the target, or only known after the outcome), and names columns that alone almost give the answer away (single-column AUC / correlation / purity of 0.98+, measured on training rows only).
+
 ## Unreleased — findings: distorted averages and uneven gaps (2026-12-25)
 - New finding when a column has values far outside its usual range (same fences as the outlier step): if they drag the average more than 25% away from the median it is a warning that names the average, the median, how many values and the most extreme one; otherwise a short note.
 - New finding when a column's empty cells are concentrated in one group (e.g. `age` empty mostly where `region` is West): both shares are shown, with a warning that filling or dropping can bias that group. Needs 10+ rows in the group and a clear difference (z >= 3, at least double).
