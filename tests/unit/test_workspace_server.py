@@ -132,14 +132,14 @@ def test_upload_state_ask_and_history(client):
     assert status == 200 and state["source"]["rows"] == 8 and state["source"]["name"] == "sales.csv"
     assert {c["label"] for c in state["cards"]} >= {"Rows", "Columns"}
     assert all(a["origin"] == "starter" for a in state["analyses"])
-    status, out = client.ask("Compare revenue by region")
+    status, out = client.ask("Compare units by region")
     assert status == 200 and out["step"]["kind"] == "plan"
     asked = [a for a in out["state"]["analyses"] if a["origin"] == "asked"]
-    assert len(asked) == 1 and asked[0]["request"] == "Compare revenue by region"
+    assert len(asked) == 1 and asked[0]["request"] == "Compare units by region"
     table = asked[0]["table"]
     assert table["columns"][0] == "region"
     assert dict(zip((r[0] for r in table["rows"]), (r[-1] for r in table["rows"]), strict=True)) == {
-        "South": "110", "North": "70", "(null)": "40", "East": "10",
+        "South": "11", "North": "7", "(null)": "4", "East": "1",
     }  # fmt: skip
     assert asked[0]["image"].startswith("data:image/svg+xml;base64,")
     assert client.json("GET", "/api/state")[1]["session_sha256"] == out["state"]["session_sha256"]
@@ -147,7 +147,7 @@ def test_upload_state_ask_and_history(client):
 
 def test_clarification_and_unsupported_come_back_as_steps(client):
     client.upload()
-    _, out = client.ask("Sum revenue")
+    _, out = client.ask("Sum units")
     assert out["step"]["kind"] == "clarification" and out["step"]["options"]
     for option in out["step"]["options"]:
         assert client.ask(option)[1]["step"]["kind"] == "plan"
@@ -156,7 +156,7 @@ def test_clarification_and_unsupported_come_back_as_steps(client):
 
 def test_exports_match_the_session(client):
     client.upload()
-    _, out = client.ask("Compare revenue by region")
+    _, out = client.ask("Compare units by region")
     aid = next(a["id"] for a in out["state"]["analyses"] if a["origin"] == "asked")
     status, csv_bytes, h = client.call("GET", f"/api/export/{aid}.csv")
     assert status == 200 and h["content-type"].startswith("text/csv")
@@ -167,7 +167,7 @@ def test_exports_match_the_session(client):
     assert status == 200 and h["content-type"] == "image/svg+xml" and svg.startswith(b"<svg")
     assert "attachment" in h["content-disposition"]
     status, rep, h = client.call("GET", "/api/export/report.html")
-    assert status == 200 and b"Compare revenue by region" in rep and b"<script" not in rep
+    assert status == 200 and b"Compare units by region" in rep and b"<script" not in rep
     # byte-identical on a second request: deterministic
     assert client.call("GET", f"/api/export/{aid}.csv")[1] == csv_bytes
     assert client.call("GET", "/api/export/report.html")[1] == rep
@@ -175,7 +175,7 @@ def test_exports_match_the_session(client):
 
 def test_table_analysis_has_no_svg_export(client):
     client.upload()
-    client.ask("Compare revenue by region")
+    client.ask("Compare units by region")
     _, out = client.ask("Show as table")
     aid = [a["id"] for a in out["state"]["analyses"] if a["origin"] == "asked"][-1]
     assert client.call("GET", f"/api/export/{aid}.svg")[0] == 404
@@ -189,14 +189,14 @@ def test_unverified_analysis_is_neither_shown_nor_exported(client, monkeypatch):
         lambda ds, spec, table: Verification("unverified", 1, ["forced"]),
     )
     client.upload()
-    _, out = client.ask("Compare revenue by region")
+    _, out = client.ask("Compare units by region")
     asked = [a for a in out["state"]["analyses"] if a["origin"] == "asked"][0]
     assert asked["exportable"] is False and asked["table"] is None and asked["image"] is None
     assert client.call("GET", f"/api/export/{asked['id']}.csv")[0] == 409
     assert client.call("GET", f"/api/export/{asked['id']}.xlsx")[0] == 409
     rep = client.call("GET", "/api/export/report.html")[1].decode()
     assert "Not included" in rep and "forced" in rep  # the reason is shown, the numbers are not
-    assert '<td class="n">110</td>' not in rep
+    assert '<td class="n">11</td>' not in rep
 
 
 @pytest.mark.parametrize(
@@ -271,7 +271,7 @@ def test_other_methods_and_routes(client):
 
 def test_delete_discards_everything(client):
     client.upload()
-    client.ask("Compare revenue by region")
+    client.ask("Compare units by region")
     assert client.json("DELETE", "/api/session")[1] == {"deleted": True}
     assert client.json("GET", "/api/state")[1] == {"loaded": False}
     assert client.call("GET", "/api/export/report.html")[0] == 404
@@ -297,7 +297,7 @@ def test_markup_in_column_names_and_values_is_escaped_everywhere(client):
 
 def test_report_is_deterministic_and_script_free(client):
     client.upload()
-    client.ask("Trend of revenue by month")
+    client.ask("Trend of units by month")
     a = client.call("GET", "/api/export/report.html")[1]
     b = client.call("GET", "/api/export/report.html")[1]
     assert a == b and b"<script" not in a and b"http://" not in a and b"https://" not in a
@@ -307,7 +307,7 @@ def test_report_is_deterministic_and_script_free(client):
 def test_nothing_is_written_to_disk(client, tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     client.upload()
-    client.ask("Compare revenue by region")
+    client.ask("Compare units by region")
     client.call("GET", "/api/export/report.html")
     assert list(tmp_path.iterdir()) == []
 
@@ -487,7 +487,7 @@ def test_a_filter_in_words_over_http_is_one_logged_undoable_step(client):
 
 def test_png_chart_and_pdf_report_exports(client):
     client.upload()
-    _, out = client.ask("Compare revenue by region")
+    _, out = client.ask("Compare units by region")
     aid = next(a["id"] for a in out["state"]["analyses"] if a["origin"] == "asked")
     status, png, h = client.call("GET", f"/api/export/{aid}.png")
     assert status == 200 and h["content-type"] == "image/png" and png[:8] == b"\x89PNG\r\n\x1a\n"
@@ -508,7 +508,7 @@ def test_unverified_analysis_is_not_exported_as_png(client, monkeypatch):
         lambda ds, spec, table: Verification("unverified", 1, ["forced"]),
     )
     client.upload()
-    _, out = client.ask("Compare revenue by region")
+    _, out = client.ask("Compare units by region")
     aid = [a for a in out["state"]["analyses"] if a["origin"] == "asked"][0]["id"]
     assert client.call("GET", f"/api/export/{aid}.png")[0] == 409
 

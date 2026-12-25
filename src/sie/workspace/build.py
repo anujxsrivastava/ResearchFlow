@@ -124,7 +124,7 @@ def build_workspace(
         target = outcome.dataset
     prof = profile(target, examples=examples)
     items: list[AnalysisItem] = []
-    for planned in plan_analyses(prof):
+    for planned in plan_analyses(prof, target):
         try:
             result = run_operation(target, planned.spec, cleaning=cleaning)
         except DatasetError as exc:

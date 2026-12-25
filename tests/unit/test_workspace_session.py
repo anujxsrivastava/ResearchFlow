@@ -13,14 +13,14 @@ from sie.workspace import ReplayMismatch, replay, start_session
 from sie.workspace import session as session_module
 
 REQUESTS = [
-    "Compare revenue by region",
+    "Compare units by region",
     "Show as table",
-    "Sum revenue by month",
+    "Sum units by month",
     "Show as bar chart",
-    "Average revenue by product",
-    "Top 2 product by revenue",
+    "Average units by product",
+    "Top 2 product by units",
     "Sum sales by month",  # unsupported: no such column
-    "Sum revenue",  # clarification
+    "Sum units",  # clarification
     "Show as line chart",  # unsupported on a category result
 ]
 
@@ -39,16 +39,16 @@ def table(session, analysis_id):
 def test_numbers_are_the_hand_computed_ones():
     s = run()
     by_region = table(s, "r1")
-    assert dict(zip(by_region["region"], by_region["revenue:sum"], strict=True)) == {
-        "South": 110, "North": 70, "(null)": 40, "East": 10,
+    assert dict(zip(by_region["region"], by_region["units:sum"], strict=True)) == {
+        "South": 11, "North": 7, "(null)": 4, "East": 1,
     }  # fmt: skip
     months = table(s, "r3")
     assert list(months["period"]) == ["2025-01", "2025-02", "2025-03", "2025-04"]
-    assert list(months["revenue:sum"])[0:2] == [50, 50] and list(months["revenue:sum"])[3] == 130
-    means = table(s, "r5")  # A: (20+50+20)/3 (blank revenue excluded) ; B: (30+10+40+60)/4
-    assert dict(zip(means["product"], means["revenue:mean"], strict=True)) == {"A": 30, "B": 35}
+    assert list(months["units:sum"])[0:2] == [5, 5] and list(months["units:sum"])[3] == 13
+    means = table(s, "r5")  # A: (2+5+2)/3 (blank units excluded) ; B: (3+1+4+6)/4
+    assert dict(zip(means["product"], means["units:mean"], strict=True)) == {"A": 3, "B": 3.5}
     top = table(s, "r6")
-    assert list(top["product"]) == ["B", "A"] and list(top["revenue:sum"]) == [140, 90]
+    assert list(top["product"]) == ["B", "A"] and list(top["units:sum"]) == [14, 9]
 
 
 def test_every_step_is_recorded_in_order():
@@ -82,9 +82,9 @@ def test_result_hash_comes_from_the_engine():
 
 
 def test_failed_requests_change_nothing():
-    s = run(requests=["Sum revenue by region"])
+    s = run(requests=["Sum units by region"])
     before = (len(s.items), s._current)
-    for bad in ("Sum sales by month", "Sum revenue", "DROP TABLE x", "Show as line chart"):
+    for bad in ("Sum sales by month", "Sum units", "DROP TABLE x", "Show as line chart"):
         s.ask(bad)
     assert (len(s.items), s._current) == before
     assert s.ask("Show as table").kind == "chart_change"  # the earlier plan is still current
@@ -92,7 +92,7 @@ def test_failed_requests_change_nothing():
 
 def test_hostile_requests_are_recorded_as_text_only():
     s = start_session(SALES, "sales.csv")
-    st = s.ask("Sum revenue by region; DROP TABLE sales\x00")
+    st = s.ask("Sum units by region; DROP TABLE sales\x00")
     assert st.kind == "unsupported" and st.spec is None
     assert "\x00" not in json.dumps(s.history())
 
@@ -124,14 +124,14 @@ def test_replay_reproduces_the_history():
 def test_replay_with_cleaning_plan():
     plan = CleanPlan(steps=[], dedupe=True) if "dedupe" in CleanPlan.model_fields else None
     s = start_session(SALES, "sales.csv", plan=plan)
-    s.ask("Sum revenue by region")
+    s.ask("Sum units by region")
     again = replay(SALES, "sales.csv", s.history(), plan=plan)
     assert again.sha256() == s.sha256()
 
 
 def test_replay_detects_a_changed_file():
     history = run().history()
-    changed = SALES.replace(b"South,B,2025-04-10,6,60", b"South,B,2025-04-10,6,61")
+    changed = SALES.replace(b"South,B,2025-04-10,6,60", b"South,B,2025-04-10,7,60")
     with pytest.raises(ReplayMismatch) as err:
         replay(changed, "sales.csv", history)
     msgs = " | ".join(err.value.differences)
@@ -186,8 +186,8 @@ def test_session_module_has_no_network_or_eval():
 
 def test_the_same_request_again_adds_no_second_card():
     s = start_session(SALES, "sales.csv")
-    first = s.ask("Compare revenue by region")
-    again = s.ask("compare REVENUE by region")
+    first = s.ask("Compare units by region")
+    again = s.ask("compare UNITS by region")
     assert again.kind == "already_shown" and again.analysis_id == first.analysis_id
     assert again.result_sha256 == first.result_sha256 and "already shown" in again.message
     assert len(s.items) == 1  # nothing added, nothing recomputed
@@ -195,30 +195,32 @@ def test_the_same_request_again_adds_no_second_card():
 
 def test_asking_for_the_chart_that_is_already_drawn_adds_no_card():
     s = start_session(SALES, "sales.csv")
-    s.ask("Sum revenue by month")  # a line chart already
+    s.ask("Sum units by month")  # a line chart already
     again = s.ask("Show as line chart")
     assert again.kind == "already_shown" and len(s.items) == 1
 
 
 def test_a_starter_analysis_asked_for_again_points_at_the_starter_card():
     s = start_session(SALES, "sales.csv")
-    starter = next(i for i in s.workspace.items if i.planned.id == "a4")  # sum of units by product
-    step = s.ask("Top 10 product by units")  # same spec as the starter (n=10)
+    starter = next(
+        i for i in s.workspace.items if i.planned.id == "a4"
+    )  # sum of revenue by product
+    step = s.ask("Top 10 product by revenue")  # same spec as the starter (n=10)
     assert step.kind == "already_shown" and step.analysis_id == starter.planned.id
     assert s.items == []
 
 
 def test_replay_reproduces_already_shown_steps():
     s = start_session(SALES, "sales.csv")
-    for r in ("Compare revenue by region", "Compare revenue by region", "Show as table"):
+    for r in ("Compare units by region", "Compare units by region", "Show as table"):
         s.ask(r)
     assert replay(SALES, "sales.csv", s.history()).sha256() == s.sha256()
 
 
 def test_a_top_list_with_fewer_groups_than_n_is_not_called_top():
     s = start_session(SALES, "sales.csv")
-    step = s.ask("Top 10 product by revenue")  # product has two groups
-    assert step.title == "Sum of revenue by product" and "Top" not in step.title
+    step = s.ask("Top 10 product by units")  # product has two groups
+    assert step.title == "Sum of units by product" and "Top" not in step.title
     assert any("only 2 groups" in n for n in step.notes)
     many = start_session(
         b"k,v\n" + b"".join(f"g{i},{i}\n".encode() for i in range(8)) + b"g1,5\ng2,5\n", "m.csv"
