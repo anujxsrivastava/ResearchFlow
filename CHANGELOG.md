@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — sampled files say so on the Rows card (2026-12-25)
+- For a file too large to load whole, the **Rows** card now reads "rows in the sample used for everything below" and a second card shows **Rows in the whole file**, with the note that all other figures are for the sample and are not scaled up. The whole-file count comes from the sampling pass and is not re-counted, so that card is not marked checked and is left out of the PDF (the sample note there still states the size).
+
 ## Unreleased — files from Excel open without options (2026-12-25)
 - A text file's encoding and column separator are now found from its first 64 KB (`sie.workspace.sniff`): UTF-8 is kept when it fits, otherwise Windows-1252 (Excel) or Latin-1, UTF-16 with a byte-order mark; the separator is the one of comma, semicolon, tab or pipe that gives the same number of columns (more than one) on most of the first lines. Anything else behaves as before. Detection depends on the bytes only, so a replay reads the file the same way.
 - The page says what was detected ("Read automatically as: ..."). Decimal-comma numbers such as 1.234,56 were already offered a one-click conversion once the file loads.

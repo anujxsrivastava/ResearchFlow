@@ -37,6 +37,7 @@ def build_cards(
     describe_item: Any | None,
     *,
     profile_verified: bool,
+    sample: dict[str, Any] | None = None,
 ) -> list[Card]:
     """Four profile cards plus mean, minimum and maximum of the first numeric column.
 
@@ -56,6 +57,19 @@ def build_cards(
             "repeat an earlier row; not removed",
         ),
     ]
+    if sample:  # a large file was sampled: say it on the card itself, and show the real size too
+        spec[0] = ("rows", "Rows", f["rows"], 0, "", "rows in the sample used for everything below")
+        spec.insert(
+            1,
+            (
+                "rows_in_file",
+                "Rows in the whole file",
+                sample["rows_in_file"],
+                0,
+                "",
+                "all other figures are for the sample and are not scaled up",
+            ),
+        )
     cards: list[Card] = []
     for cid, label, value, decimals, unit, detail in spec:
         fig = figs.file_figure(
@@ -69,7 +83,8 @@ def build_cards(
                 detail,
                 "profile",
                 fig.model_dump(mode="json"),
-                profile_verified,
+                # the whole-file row count comes from the sampling pass, which nothing re-counts
+                profile_verified and cid != "rows_in_file",
             )
         )
     if describe_item is not None and describe_item.result is not None:
