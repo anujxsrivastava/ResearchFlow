@@ -6,7 +6,7 @@ from typing import Any
 
 from sie.datasets.models import ProfileResult
 from sie.workspace import figs
-from sie.workspace.autoplan import MANY_IDS, _id_name
+from sie.workspace.autoplan import MANY_IDS, _id_name, _name_rank
 from sie.workspace.models import Card
 
 
@@ -77,7 +77,10 @@ def build_cards(
         numeric = table[table["type"].isin(["integer", "decimal"]) & (table["count"] > 0)]
         numeric = numeric[[not _identifier(r) for _, r in numeric.iterrows()]]
         if len(numeric):
-            row = numeric.iloc[0]
+            pick = sorted(
+                range(len(numeric)), key=lambda k: (_name_rank(str(numeric.iloc[k]["column"])), k)
+            )[0]
+            row = numeric.iloc[pick]
             for key, label in (("mean", "Mean"), ("min", "Minimum"), ("max", "Maximum")):
                 value = row[key]
                 if value is None:

@@ -9,15 +9,19 @@ Rules (documented in docs/CSV_JOURNEY_DESIGN.md):
 * category column: text with 2 to 50 distinct values and at most half as many distinct values as rows.
   Boolean columns are not planned automatically.
 * date column: type date or datetime.
-At most ``MAX_ANALYSES`` analyses; at most 2 category columns and 2 numeric columns are used.
+At most ``MAX_ANALYSES`` analyses; at most 2 category columns and 2 numeric columns are used. The numeric
+columns are ordered money-like names first (revenue, amount, price...), counts last. The correlation
+analysis uses the 6 columns in the strongest correlations when there are more than 6 numeric columns.
 """
 
 from __future__ import annotations
 
+import math
 from datetime import date
 
 from sie.datasets.models import (
     Correlation,
+    Dataset,
     Describe,
     ProfileResult,
     TimeTrend,
@@ -64,6 +68,58 @@ def _numeric(profile: ProfileResult) -> list[str]:
     return out
 
 
+_MONEY = (
+    "revenue", "amount", "sales", "sale", "price", "total", "cost", "profit", "income", "salary",
+    "spend", "turnover", "fee", "payment", "balance", "value", "margin", "budget", "wage",
+)  # fmt: skip
+_QUANTITY = ("qty", "quantity", "units", "count", "num", "items", "pieces")
+CORRELATION_SCAN_ROWS = 20_000
+
+
+def _name_rank(name: str) -> int:
+    """0 for a name that sounds like money, 1 for anything else, 2 for a count of things: the quantity a
+    person usually wants first is the money one. A heuristic on the name only; ties keep column order."""
+    low = name.lower()
+    if any(w in low for w in _MONEY):
+        return 0
+    if any(w in low for w in _QUANTITY):
+        return 2
+    return 1
+
+
+def ranked_numeric(profile: ProfileResult) -> list[str]:
+    names = _numeric(profile)
+    return sorted(names, key=lambda n: (_name_rank(n), names.index(n)))
+
+
+def _strongest_columns(ds: Dataset, names: list[str], limit: int) -> list[str]:
+    """The columns that take part in the strongest correlations, found on up to 20,000 rows. Only
+    chooses which columns are shown; the figures themselves come from the checked Correlation analysis."""
+    import pandas as pd
+
+    frame = ds.frame.head(CORRELATION_SCAN_ROWS)
+    cols = {n: pd.to_numeric(frame[n], errors="coerce") for n in names if n in frame.columns}
+    cols = {n: v for n, v in cols.items() if v.nunique() > 1}
+    if len(cols) <= limit:
+        return [n for n in names if n in cols]
+    matrix = pd.DataFrame(cols).corr()
+    pairs = []
+    order = list(cols)
+    for i, a in enumerate(order):
+        for b in order[i + 1 :]:
+            r = matrix.loc[a, b]
+            if not math.isnan(r):
+                pairs.append((-abs(float(r)), a, b))
+    chosen: list[str] = []
+    for _, a, b in sorted(pairs):
+        for n in (a, b):
+            if n not in chosen and len(chosen) < limit:
+                chosen.append(n)
+        if len(chosen) >= limit:
+            break
+    return [n for n in names if n in chosen]
+
+
 def _categories(profile: ProfileResult) -> list[str]:
     return [
         c.name
@@ -94,11 +150,11 @@ def choose_frequency(low: str | None, high: str | None) -> str:
     return "year"
 
 
-def plan_analyses(profile: ProfileResult) -> list[PlannedAnalysis]:
+def plan_analyses(profile: ProfileResult, ds: Dataset | None = None) -> list[PlannedAnalysis]:
     if profile.rows == 0 or profile.columns == 0:
         return []
     by_name = {c.name: c for c in profile.column_profiles}
-    numeric = _numeric(profile)[:MAX_NUMERIC]
+    numeric = ranked_numeric(profile)[:MAX_NUMERIC]
     categories = _categories(profile)[:MAX_CATEGORIES]
     dates = _dates(profile)
     plan: list[PlannedAnalysis] = [
@@ -145,7 +201,11 @@ def plan_analyses(profile: ProfileResult) -> list[PlannedAnalysis]:
             "period",
             metric,
         )
-    corr_cols = _numeric(profile)[:MAX_CORRELATION_COLUMNS]
+    everything = _numeric(profile)
+    if ds is not None and len(everything) > MAX_CORRELATION_COLUMNS:
+        corr_cols = _strongest_columns(ds, everything, MAX_CORRELATION_COLUMNS)
+    else:
+        corr_cols = everything[:MAX_CORRELATION_COLUMNS]
     if len(corr_cols) >= 2:
         add(
             "Correlation between numeric columns",

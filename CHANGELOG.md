@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — starter analyses pick the columns that matter (2026-12-25)
+- The correlation analysis no longer uses only the first 6 numeric columns: with more than 6, it uses the 6 columns that take part in the strongest correlations (found on up to 20,000 rows). The figures shown are still computed and independently checked by the normal Correlation analysis.
+- Numeric columns are ordered money-like names first (revenue, amount, price, cost...), other columns next, counts (qty, units...) last; ties keep file order. This decides the "Sum of ... by ..." analysis, the time trend and the headline cards ("Mean of amount" instead of "Mean of qty"). It is a name-based heuristic; you can still ask for any column.
+
 ## Unreleased — models: "too good to be true" warning (2026-12-25)
 - When the best model's ROC-AUC (or R-squared for numbers) is 0.99 or higher, the model card now warns that the score is almost perfect and probably comes from leakage (a predictor made from the target, or only known after the outcome), and names columns that alone almost give the answer away (single-column AUC / correlation / purity of 0.98+, measured on training rows only).
 
