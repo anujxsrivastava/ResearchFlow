@@ -246,6 +246,7 @@ def session_view(session: Session) -> dict[str, Any]:
             "sha256": ws.source.sha256,
             "rows": ws.profile.rows,
             "columns": ws.profile.columns,
+            "read_as": list(ws.read_as),
         },
         "sample": sample_view(ws.sample),
         "columns": [

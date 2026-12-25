@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — files from Excel open without options (2026-12-25)
+- A text file's encoding and column separator are now found from its first 64 KB (`sie.workspace.sniff`): UTF-8 is kept when it fits, otherwise Windows-1252 (Excel) or Latin-1, UTF-16 with a byte-order mark; the separator is the one of comma, semicolon, tab or pipe that gives the same number of columns (more than one) on most of the first lines. Anything else behaves as before. Detection depends on the bytes only, so a replay reads the file the same way.
+- The page says what was detected ("Read automatically as: ..."). Decimal-comma numbers such as 1.234,56 were already offered a one-click conversion once the file loads.
+
 ## Unreleased — findings: distorted averages and uneven gaps (2026-12-25)
 - New finding when a column has values far outside its usual range (same fences as the outlier step): if they drag the average more than 25% away from the median it is a warning that names the average, the median, how many values and the most extreme one; otherwise a short note.
 - New finding when a column's empty cells are concentrated in one group (e.g. `age` empty mostly where `region` is West): both shares are shown, with a warning that filling or dropping can bias that group. Needs 10+ rows in the group and a clear difference (z >= 3, at least double).
