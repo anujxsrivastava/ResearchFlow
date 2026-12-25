@@ -140,7 +140,7 @@ def build_workspace(
     cards = build_cards(
         prof, ds.source.sha256, describe, profile_verified=profile_check.status == "verified"
     )
-    findings = build_findings(prof, ds.source.sha256, items)
+    findings = build_findings(prof, ds.source.sha256, items, target)
     return Workspace(
         dataset=target,
         source=ds.source,

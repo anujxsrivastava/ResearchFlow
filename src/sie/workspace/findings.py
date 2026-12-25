@@ -6,8 +6,10 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from sie.datasets.models import ProfileResult
+from sie.datasets.models import Dataset, OperationError, ProfileResult
 from sie.workspace import figs
+from sie.workspace.autoplan import _numeric as _analysable_numbers
+from sie.workspace.cleaning import OUTLIER_K, _null, _numeric_values, fences
 from sie.workspace.figs import Figure
 from sie.workspace.models import AnalysisItem, Finding
 
@@ -162,6 +164,137 @@ def quality_findings(profile: ProfileResult, file_sha256: str, b: _Builder) -> N
             )  # fmt: skip
 
 
+MIN_NUMBERS = 8  # fewer numbers than this: no outlier talk
+SKEW_GAP = 0.25  # the mean is this far (as a share of the median) from the median
+MIN_GROUP_ROWS = 10
+MIN_Z = 3.0  # how clearly a group's share of gaps must differ from everyone else's
+MAX_GROUP_VALUES = 12
+
+
+def _mid(values: list[float]) -> float:
+    s = sorted(values)
+    k = len(s)
+    return s[k // 2] if k % 2 else (s[k // 2 - 1] + s[k // 2]) / 2
+
+
+def data_findings(ds: Dataset, profile: ProfileResult, file_sha256: str, b: _Builder) -> None:
+    """What the profile alone cannot say: extreme values that pull an average, and gaps that are not
+    random. Descriptive only; nothing is changed and no cause is claimed."""
+
+    def ff(fid: str, value: Any, label: str, decimals: int = 0, unit: str = "") -> Figure:
+        return figs.file_figure(
+            fid, value, label=label, file_sha256=file_sha256, decimals=decimals, unit=unit
+        )
+
+    def dec(value: float) -> int:
+        return figs.decimals_for(value)
+
+    found: list[tuple[float, str, list[float]]] = []
+    for name in _analysable_numbers(profile):
+        try:
+            values = [v for v in _numeric_values(ds, name) if v is not None]
+        except OperationError:
+            continue
+        if len(values) < MIN_NUMBERS:
+            continue
+        fence = fences(values, OUTLIER_K)
+        if fence is None:
+            continue
+        far = [v for v in values if v < fence[0] or v > fence[1]]
+        if not far:
+            continue
+        mean, median = sum(values) / len(values), _mid(values)
+        gap = abs(mean - median) / abs(median) if median else (1.0 if mean else 0.0)
+        found.append(
+            (gap, name, [mean, median, fence[0], fence[1], float(len(far)), max(far, key=abs)])
+        )
+    for gap, name, (mean, median, lo, hi, k, extreme) in sorted(found, key=lambda t: (-t[0], t[1]))[
+        :MAX_PER_KIND
+    ]:
+        lie = "value lies" if k == 1 else "values lie"
+        figures = [
+            ff("k", int(k), f"values of {name} far from the rest"),
+            ff("lo", lo, f"low edge of the usual range of {name}", dec(lo)),
+            ff("hi", hi, f"high edge of the usual range of {name}", dec(hi)),
+            ff("x", extreme, f"most extreme value of {name}", dec(extreme)),
+        ]
+        if gap > SKEW_GAP:
+            figures += [
+                ff("mean", mean, f"average of {name}", 2),
+                ff("med", median, f"middle value (median) of {name}", dec(median)),
+            ]
+            b.add(
+                "quality", "warning",
+                "Column {V:col}: the average ({F:mean}) is {V:dir} than the middle value ({F:med}) because {F:k} {V:lie} far outside the usual range ({F:lo} to {F:hi}); the most extreme is {F:x}. Use the median for a typical value, or check those rows first.",
+                "profile", figures, {"col": name, "dir": "much higher" if mean > median else "much lower", "lie": lie},
+            )  # fmt: skip
+        else:
+            b.add(
+                "quality", "info",
+                "Column {V:col} has {F:k} {V:lie} far outside the usual range ({F:lo} to {F:hi}); the most extreme is {F:x}. {V:they} barely move the average, but check they are real.",
+                "profile", figures, {"col": name, "lie": lie, "they": "It does" if k == 1 else "They do"},
+            )  # fmt: skip
+    _missing_pattern(ds, profile, ff, b)
+
+
+def _missing_pattern(ds: Dataset, profile: ProfileResult, ff: Any, b: _Builder) -> None:
+    gappy = sorted(
+        (
+            c
+            for c in profile.column_profiles
+            if 0 < c.null_share < 0.6 and c.nulls >= MIN_GROUP_ROWS // 2
+        ),
+        key=lambda c: (-c.nulls, c.name),
+    )[:6]
+    groups = [
+        c
+        for c in profile.column_profiles
+        if c.type == "text" and 2 <= c.distinct <= MAX_GROUP_VALUES and c.null_share < 0.2
+    ][:8]
+    frame, reported = ds.frame, 0
+    for a in gappy:
+        if reported >= MAX_PER_KIND:
+            return
+        empty = [_null(v, ds) for v in frame[a.name].tolist()]
+        total, miss = len(empty), sum(empty)
+        best: tuple[float, str, str, int, int] | None = None
+        for g in groups:
+            if g.name == a.name:
+                continue
+            labels = [None if _null(v, ds) else str(v) for v in frame[g.name].tolist()]
+            counts: dict[str, list[int]] = {}
+            for lab, e in zip(labels, empty, strict=True):
+                if lab is not None:
+                    c = counts.setdefault(lab, [0, 0])
+                    c[0] += 1
+                    c[1] += e
+            for lab, (n_g, m_g) in counts.items():
+                n_rest, m_rest = total - n_g, miss - m_g
+                if n_g < MIN_GROUP_ROWS or n_rest < MIN_GROUP_ROWS:
+                    continue
+                p_g, p_rest = m_g / n_g, m_rest / n_rest
+                pooled = miss / total
+                se = math.sqrt(pooled * (1 - pooled) * (1 / n_g + 1 / n_rest))
+                if se == 0 or p_g <= p_rest:
+                    continue
+                z = (p_g - p_rest) / se
+                if z >= MIN_Z and p_g >= 2 * p_rest and (best is None or z > best[0]):
+                    best = (z, g.name, lab, n_g, m_g)
+        if best:
+            _, by, lab, n_g, m_g = best
+            b.add(
+                "quality", "warning",
+                "Column {V:col} is empty in {F:p} of the rows where {V:by} is {V:val}, against {F:q} of all rows. The gaps are not spread evenly, so filling them with one typical value (or dropping those rows) can bias results for that group.",
+                "profile",
+                [
+                    ff("p", m_g * 100 / n_g, f"share of {a.name} empty where {by} is {lab}", 1, "%"),
+                    ff("q", miss * 100 / total, f"share of {a.name} empty overall", 1, "%"),
+                ],
+                {"col": a.name, "by": by, "val": lab},
+            )  # fmt: skip
+            reported += 1
+
+
 def _value_counts(item: AnalysisItem, b: _Builder) -> None:
     table = item.result.table
     shown = table[table["value"] != "(other)"]
@@ -287,10 +420,15 @@ _RESULT = {
 
 
 def build_findings(
-    profile: ProfileResult, file_sha256: str, items: list[AnalysisItem]
+    profile: ProfileResult,
+    file_sha256: str,
+    items: list[AnalysisItem],
+    ds: Dataset | None = None,
 ) -> list[Finding]:
     b = _Builder()
     quality_findings(profile, file_sha256, b)
+    if ds is not None and profile.rows:
+        data_findings(ds, profile, file_sha256, b)
     for item in items:
         if item.result is None:
             b.add(
