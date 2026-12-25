@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — group by two or three columns (2026-12-25)
+- "Sum units by region and product" (or "region, product") gives one row per combination, shown as a table, largest first; up to three columns. Uses the existing group-aggregate engine and is re-computed by the independent verifier. Repeated or non-groupable (date) columns and unknown names are explained in words.
+- "Show outliers" and "Why is X low?" are still not analyses, but now get a useful reply: where to sort/flag extreme values, and that the tool describes data and cannot say why (suggesting a two-column comparison).
+
 ## Unreleased — sampled files say so on the Rows card (2026-12-25)
 - For a file too large to load whole, the **Rows** card now reads "rows in the sample used for everything below" and a second card shows **Rows in the whole file**, with the note that all other figures are for the sample and are not scaled up. The whole-file count comes from the sampling pass and is not re-counted, so that card is not marked checked and is left out of the PDF (the sample note there still states the size).
 
