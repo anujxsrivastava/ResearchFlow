@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — models: "too good to be true" warning (2026-12-25)
+- When the best model's ROC-AUC (or R-squared for numbers) is 0.99 or higher, the model card now warns that the score is almost perfect and probably comes from leakage (a predictor made from the target, or only known after the outcome), and names columns that alone almost give the answer away (single-column AUC / correlation / purity of 0.98+, measured on training rows only).
+
 ## Unreleased — cleaning: "which column to remove" suggestions (2026-12-24)
 - Clean now also suggests removing a column that has the same value in every row, a column with a different value in almost every row (an id such as `order_id`, or free text; only for 20+ rows), and a column that repeats another column cell for cell (`amount_copy`).
 - The constant-column suggestion is safe and part of "Apply all". The other two are judgement calls (an id may be needed to look rows up): they are marked "(your call)" and are **not** included in "Apply all".
