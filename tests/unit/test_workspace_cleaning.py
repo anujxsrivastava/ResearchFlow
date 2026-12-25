@@ -237,7 +237,8 @@ def test_a_rejected_step_changes_nothing_and_is_recorded():
         assert s.clean(bad).kind == "clean_rejected"
     assert s.cleaning == [] and len(s.items) == 1
     assert s.sha256() != before  # the attempts are in the history
-    assert [x.kind for x in s.steps].count("clean_rejected") == 5
+    # "text" and None are both "invalid step" with the same reason: the second is not noted again
+    assert [x.kind for x in s.steps].count("clean_rejected") == 4
 
 
 def test_undo_restores_the_loaded_numbers():

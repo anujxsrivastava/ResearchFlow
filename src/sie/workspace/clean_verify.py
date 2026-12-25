@@ -125,6 +125,15 @@ def _filter_keep(frame: pd.DataFrame, step: FilterRows, na: tuple[str, ...]) -> 
     return hit if step.test in ("equals", "in") else (~hit | nulls)
 
 
+def _stored(number: float) -> str:
+    """How a number is written into a text column: a whole number without ``.0`` (28, not 28.0).
+
+    Cells of a CSV are kept as text, so a filled value must be written the way every later step compares
+    it, or the same value would look different to the duplicate check."""
+    n = float(number)
+    return str(int(n)) if n == int(n) and abs(n) < 1e15 else repr(n)
+
+
 def _expected(frame: pd.DataFrame, step: CleaningStep, na: tuple[str, ...]) -> pd.DataFrame:
     if isinstance(step, FillMissing):
         nulls = _isnull(frame[step.column], na)
@@ -135,6 +144,8 @@ def _expected(frame: pd.DataFrame, step: CleaningStep, na: tuple[str, ...]) -> p
         if step.method in ("median", "mean"):
             numbers = _numeric(frame[step.column], na).dropna()
             fill = numbers.median() if step.method == "median" else numbers.mean()
+            if all(isinstance(v, str) for v in present.tolist()):
+                fill = _stored(fill)
         elif step.method == "mode":
             counts = present.astype(str).value_counts()
             top = sorted(counts[counts == counts.max()].index)[0]
@@ -143,6 +154,8 @@ def _expected(frame: pd.DataFrame, step: CleaningStep, na: tuple[str, ...]) -> p
             fill = step.value
             if not all(isinstance(v, str) for v in present.tolist()):
                 fill = float(step.value)  # type: ignore[arg-type]
+            elif len(_numeric(frame[step.column], na).dropna()) == len(present):
+                fill = _stored(float(step.value))  # type: ignore[arg-type]
         out[step.column] = [
             fill if n else v
             for v, n in zip(frame[step.column].tolist(), nulls.tolist(), strict=True)

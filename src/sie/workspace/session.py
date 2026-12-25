@@ -223,6 +223,14 @@ class Session:
 
     def _record(self, request: str, kind: str, message: str, **fields: Any) -> Step:
         step = Step(len(self.steps) + 1, request, kind, message, auto=self._auto, **fields)
+        last = self.steps[-1] if self.steps else None
+        if (
+            kind == "clean_rejected"
+            and last is not None
+            and (last.request, last.kind, last.message, last.cleaning, last.auto)
+            == (step.request, step.kind, step.message, step.cleaning, step.auto)
+        ):
+            return last  # the same refusal again, right after itself: one note in the history, not a pile
         self.steps.append(step)
         return step
 
