@@ -224,3 +224,20 @@ def test_big_non_csv_and_bad_csv_are_refused():
         open_stream(io.BytesIO(b"x" * 70_000), "big.xlsx", limits=LIM)
     with pytest.raises(DatasetError):
         open_stream(io.BytesIO(b"a,b\n" + b"1,2,3\n" * 20_000), "bad.csv", limits=LIM)
+
+
+def test_the_rows_card_of_a_sampled_file_says_so_and_shows_the_real_size():
+    s = open_stream(io.BytesIO(BIG), "big.csv", limits=LIM)
+    cards = {c.label: c for c in s.workspace.cards}
+    sample = s.workspace.sample
+    assert cards["Rows"].value == f"{sample['rows_in_sample']:,}"
+    assert "sample" in cards["Rows"].detail
+    whole = cards["Rows in the whole file"]
+    assert whole.value == "8,000" and "not scaled" in whole.detail
+    assert whole.figure["source_kind"] == "user_file"
+    assert (
+        cards["Rows"].verified and not whole.verified
+    )  # the sampling pass count is not re-counted
+    # a file that fits is unchanged: no extra card
+    small = open_stream(io.BytesIO(b"a,b\n1,2\n3,4\n"), "s.csv")
+    assert "Rows in the whole file" not in {c.label for c in small.workspace.cards}

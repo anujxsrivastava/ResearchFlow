@@ -141,7 +141,11 @@ def build_workspace(
     profile_check = verify_profile_figures(target, profile_figures(prof))
     describe = next((i for i in items if i.planned.id == "describe"), None)
     cards = build_cards(
-        prof, ds.source.sha256, describe, profile_verified=profile_check.status == "verified"
+        prof,
+        ds.source.sha256,
+        describe,
+        profile_verified=profile_check.status == "verified",
+        sample=sample,
     )
     findings = build_findings(prof, ds.source.sha256, items, target)
     return Workspace(
