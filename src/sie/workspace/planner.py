@@ -17,6 +17,7 @@ Grammar (case-insensitive keywords; whitespace collapsed; one trailing ``.``, ``
     median | min[imum] | max[imum] [of] M by G
     trend of M by U                       sum of M per time unit (day, month, quarter, year)
     top N G by M                          the N groups with the largest sum of M
+    <verb> M by G1 and G2 [and G3]        one group for each combination (table)
     show|display|plot|view|change [it|this] as|to [a] bar|line|table [chart]    re-draw the current result
 
 ``M`` and ``G`` are column names. A name is matched exactly; failing that, ignoring upper/lower case (the
@@ -25,7 +26,7 @@ written in double quotes. ``by month`` etc. means the dataset's date column when
 column name. Text is data: it is looked up among the column names and nothing else; SQL, Python, HTML or
 formula text in a request cannot run, because nothing here evaluates text.
 
-Out of scope on purpose: filters, joins, several group columns, arbitrary expressions, any model.
+Out of scope on purpose: filters, joins, more than three group columns, arbitrary expressions, any model.
 """
 
 from __future__ import annotations
@@ -251,6 +252,56 @@ def _group_problem(name: str, types: dict[str, str]) -> Unsupported | None:
     )
 
 
+MAX_GROUP_COLUMNS = 3
+
+
+def _several_groups(
+    group_text: str, metric: str, function: str, notes: list[str], types: dict[str, str],
+    names: list[str],
+) -> Outcome:  # fmt: skip
+    """'by region and product' (or 'region, product'): one group for each combination of the columns."""
+    parts = [p for p in re.split(r"\s*(?:,|\band\b)\s*", group_text, flags=re.I) if p.strip()]
+    if len(parts) < 2 or len(parts) > MAX_GROUP_COLUMNS:
+        return Unsupported(
+            f"Group by two or three columns at most, for example 'by region and product'. "
+            f"Found {len(parts)} in {_quote(shown(group_text))}.",
+            tuple(names),
+        )
+    chosen: list[str] = []
+    for part in parts:
+        col = _resolve(part, names)
+        if col.name is None:
+            if len(col.candidates) > 1:
+                return _clarify_columns(
+                    _quote(shown(_strip_quotes(part))), col.candidates,
+                    lambda c, others=parts, me=part: (
+                        f"{FUNCTION_WORDS[function].capitalize()} of {_quote(shown(metric))} by "
+                        + " and ".join(_quote(shown(c if o is me else _strip_quotes(o))) for o in others)
+                    ),
+                )  # fmt: skip
+            return _unknown(part, names, "the grouping")
+        bad = _group_problem(col.name, types)
+        if bad:
+            return bad
+        if col.name in chosen:
+            return Unsupported(
+                f"{_quote(shown(col.name))} is named twice in the grouping.", tuple(names)
+            )
+        chosen.append(col.name)
+    label = f"{metric}:{function}"
+    spec = _build(GroupAggregate, by=chosen, metrics=[label], sort=label, used_counts=True)
+    if isinstance(spec, Unsupported):
+        return spec
+    shown_cols = " and ".join(shown(c) for c in chosen)
+    return Plan(
+        spec, "table", chosen[0], label,
+        f"{FUNCTION_WORDS[function].capitalize()} of {shown(metric)} by {shown_cols}",
+        f"{FUNCTION_WORDS[function].capitalize()} of {_quote(shown(metric))} for each combination of "
+        f"{shown_cols}, largest first.",
+        tuple(notes + [f"{len(chosen)} grouping columns: shown as a table"]),
+    )  # fmt: skip
+
+
 def _splits(rest: str) -> list[tuple[str, str]]:
     """Every way to cut ``rest`` at a ' by ', so column names that contain 'by' still resolve."""
     out = []
@@ -453,10 +504,7 @@ def _aggregate_one(
         )
     many = " and " in group_text.casefold() or "," in group_text
     if many:
-        return Unsupported(
-            "Grouping by more than one column is not supported yet; name a single column.",
-            tuple(names),
-        )
+        return _several_groups(group_text, metric.name, function, notes, types, names)
     return _unknown(group_phrase, names, "the grouping")
 
 
@@ -584,7 +632,7 @@ def normalise(text: object) -> str | Unsupported:
 HELP = (
     "Supported requests: 'Compare <measure> by <column>', 'Sum|Average|Median|Minimum|Maximum <measure> by "
     "<column>', 'Trend of <measure> by day|month|quarter|year [using <date column>]', 'Top <N> <column> by <measure>', 'Count by <column>', 'Rate of <0/1 column> by <column>', and "
-    "'Show as bar|line|table chart'. Filters, joins and several group columns are not supported yet."
+    "'Show as bar|line|table chart'. Group by up to three columns with 'by region and product' (shown as a table). Joins are not supported yet."
 )
 
 
@@ -611,6 +659,18 @@ def plan_request(text: object, profile: ProfileResult, *, current: Plan | None =
         return _rate(m["m1"] or m["m2"], m["group"], profile)
     if m := _AGG.match(clean):
         return _aggregate(m["verb"], m["rest"], profile)
+    if re.search(r"\boutliers?\b|\bunusual\b|\bextreme\b", clean, re.I):
+        return Unsupported(
+            "Finding extreme values is not a request here. Open the Data tab and click a column title "
+            "to sort it (largest or smallest first), or use Clean > 'Flag outliers' / 'Remove outliers' "
+            "on that column. The Findings list also names columns whose average is pulled by extremes."
+        )
+    if re.match(r"\s*(?:why|what\s+causes|what\s+explains)\b", clean, re.I):
+        return Unsupported(
+            "This tool describes what is in the data; it cannot say why. To look into a difference, "
+            "compare it by another column, for example 'Average amount by region and product', or "
+            "sort and filter rows in the Data tab. Findings use words like 'association', never 'cause'."
+        )
     return Unsupported(f"I could not read {_quote(shown(clean))} as a request. " + HELP)
 
 

@@ -253,10 +253,14 @@ def test_unsupported_time_units(unit):
     assert isinstance(ask(f"Sum revenue by {unit}"), Unsupported)
 
 
-def test_two_group_columns_unsupported():
-    out = ask("Sum revenue by region and product")
-    assert isinstance(out, Unsupported)
-    assert isinstance(ask("Sum revenue by region, product"), Unsupported)
+def test_two_group_columns_are_one_group_per_combination():
+    for text in ("Sum revenue by region and product", "Sum revenue by region, product"):
+        out = ask(text)
+        assert (
+            isinstance(out, Plan) and out.spec.by == ["region", "product"] and out.chart == "table"
+        )
+    assert isinstance(ask("Sum revenue by region and region"), Unsupported)
+    assert isinstance(ask("Sum revenue by region and product and region and units"), Unsupported)
 
 
 # ---- outside the grammar -------------------------------------------------------------------------
