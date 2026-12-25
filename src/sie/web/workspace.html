@@ -775,7 +775,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
     dataSync(state);
     $("start").hidden = true; $("work").hidden = false; $("tabs").hidden = false; $("del").hidden = false;
     var sb = $("sample"); sb.hidden = !state.sample; sb.textContent = state.sample ? state.sample.text : "";
-    $("srcinfo").textContent = state.source.name + " - " + state.source.rows + " rows, " + state.source.columns + " columns";
+    $("srcinfo").textContent = state.source.name + " - " + state.source.rows + " rows, " + state.source.columns + " columns" + (state.source.read_as && state.source.read_as.length ? ". Read automatically as: " + state.source.read_as.join("; ") + "." : "");
     var verified = state.analyses.filter(function (a) { return a.exportable; }).length;
     var strip = $("strip"); clear(strip);
     strip.appendChild(stat("rows in the working copy", state.cleaning.rows_now));
