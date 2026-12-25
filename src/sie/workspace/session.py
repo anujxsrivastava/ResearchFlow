@@ -48,6 +48,7 @@ from sie.workspace.planner import (
     shown,
 )
 from sie.workspace.sampling import MAX_STREAM_BYTES, sample_csv
+from sie.workspace.sniff import HEAD_BYTES, detect_options
 from sie.workspace.verify import verify_result
 
 HISTORY_VERSION = 1
@@ -562,6 +563,10 @@ def open_stream(
     lim = limits or Limits()
     head = stream.read(lim.max_bytes + 1)
     is_csv = name.lower().endswith(".csv")
+    if options is None and name.lower().endswith((".csv", ".tsv", ".txt")):
+        options = detect_options(
+            head[:HEAD_BYTES]
+        )  # from the bytes alone, so a replay finds the same
     if len(head) <= lim.max_bytes:
         try:
             return start_session(head, name, options=options, limits=lim, plan=plan)

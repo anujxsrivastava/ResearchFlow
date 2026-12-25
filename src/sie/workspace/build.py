@@ -30,6 +30,7 @@ from sie.workspace.cleaning import CleaningStep, apply_steps
 from sie.workspace.cleaning import describe as describe_entry
 from sie.workspace.findings import build_findings
 from sie.workspace.models import AnalysisItem, Card, Finding, Verification
+from sie.workspace.sniff import describe as describe_options
 from sie.workspace.verify import verify_profile_figures, verify_result
 
 WORKSPACE_LIMITATIONS = (
@@ -58,6 +59,8 @@ class Workspace:
     original_rows: int = 0
     # set when the file was too large and everything was computed on a seeded random sample (see sampling)
     sample: dict[str, Any] | None = None
+    # how the text file was read when it was not plain UTF-8 with commas (see sniff.describe)
+    read_as: list[str] = field(default_factory=list)
     limitations: list[str] = field(default_factory=lambda: list(WORKSPACE_LIMITATIONS))
     # the cleaning result the starter analyses ran on, kept so later requests run the same way;
     # never serialized (``cleaning`` above is its record)
@@ -154,5 +157,6 @@ def build_workspace(
         cleaning_verification=cleaning_check,
         original_rows=original_rows,
         sample=sample,
+        read_as=describe_options(options or LoadOptions()),
         _cleaning=cleaning,
     )
