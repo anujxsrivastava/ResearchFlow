@@ -94,17 +94,17 @@ def test_value_counts_include_the_null_group_and_shares():
 
 def test_top_n_sums_skip_nulls_and_keep_the_null_group():
     table = item(ws(), "a3").result.table
-    assert table.columns.tolist() == ["rank", "region", "rows", "rows with units", "units:sum"]
-    # South 5+6 (one empty cell skipped, so 2 of its 3 rows were used), North 2+3+2, empty region 4, East 1
+    assert table.columns.tolist() == ["rank", "region", "rows", "rows with revenue", "revenue:sum"]
+    # South 50+60 (one empty cell skipped, so 2 of its 3 rows were used), North 20+30+20, empty region 40, East 10
     assert table.values.tolist() == [
-        [1, "South", 3, 2, 11], [2, "North", 3, 3, 7], [3, "(null)", 1, 1, 4], [4, "East", 1, 1, 1],
+        [1, "South", 3, 2, 110], [2, "North", 3, 3, 70], [3, "(null)", 1, 1, 40], [4, "East", 1, 1, 10],
     ]  # fmt: skip
-    assert rows(ws(), "a4") == [[1, "B", 4, 4, 14], [2, "A", 4, 3, 9]]
+    assert rows(ws(), "a4") == [[1, "B", 4, 4, 140], [2, "A", 4, 3, 90]]
 
 
 def test_the_monthly_trend_lists_the_empty_month_as_a_gap():
     assert rows(ws(), "a5") == [
-        ["2025-01", 2, 5], ["2025-02", 2, 5], ["2025-03", 0, None], ["2025-04", 4, 13],
+        ["2025-01", 2, 50], ["2025-02", 2, 50], ["2025-03", 0, None], ["2025-04", 4, 130],
     ]  # fmt: skip
 
 
@@ -117,11 +117,11 @@ def test_cards_are_exact_figures():
     cards = {c.label: c for c in ws().cards}
     assert {k: v.value for k, v in cards.items()} == {
         "Rows": "8", "Columns": "5", "Missing cells": "3", "Missing share": "7.5%",
-        "Duplicate rows": "0", "Mean of units": "3.29", "Minimum of units": "1", "Maximum of units": "6",
+        "Duplicate rows": "0", "Mean of revenue": "32.86", "Minimum of revenue": "10", "Maximum of revenue": "60",
     }  # fmt: skip
     assert all(c.verified for c in cards.values())
     assert cards["Rows"].figure["source_kind"] == "user_file"
-    assert cards["Mean of units"].figure["source_kind"] == "operation"
+    assert cards["Mean of revenue"].figure["source_kind"] == "operation"
 
 
 # --- determinism -----------------------------------------------------------------------------------
@@ -155,9 +155,9 @@ def _tamper(workspace, item_id: str, row: int, column: str, value):
     ("item_id", "row", "column", "value"),
     [
         ("a1", 0, "count", 4),
-        ("a3", 0, "units:sum", 12),
+        ("a3", 0, "revenue:sum", 120),
         ("a3", 1, "rank", 5),
-        ("a5", 3, "units:sum", 14),
+        ("a5", 3, "revenue:sum", 140),
         ("a5", 2, "rows", 1),
         ("a6", 0, "coefficient", 0.5),
         ("a6", 0, "n_used", 8),
@@ -244,7 +244,7 @@ def test_a_failed_profile_check_drops_the_cards(tmp_path, monkeypatch):
     workspace = ws()
     document = json.loads((write_workspace(workspace, tmp_path)[0] / "workspace.json").read_text())
     labels = {c["label"] for c in document["cards"]}
-    assert "Rows" not in labels and "Mean of units" in labels
+    assert "Rows" not in labels and "Mean of revenue" in labels
 
 
 # --- findings --------------------------------------------------------------------------------------
@@ -269,7 +269,7 @@ def test_a_correlation_finding_says_association_not_cause():
 
 
 def test_the_trend_finding_does_not_claim_a_cause():
-    text = next(f.text for f in ws().findings if "was 5 in 2025-01" in f.text)
+    text = next(f.text for f in ws().findings if "was 50 in 2025-01" in f.text)
     assert text.endswith("This describes the values, not a cause.")
 
 

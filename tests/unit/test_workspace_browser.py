@@ -91,13 +91,13 @@ def test_the_whole_journey_in_the_browser(browser, base, tmp_path, vname, scheme
     assert page.locator("#starter img").count() >= 1
     assert page.locator("#findings li").count() >= 1
     # a request that plans
-    page.fill("#ask", "Compare revenue by region")
+    page.fill("#ask", "Compare units by region")
     page.click("#askform button[type=submit]")
     page.wait_for_selector("#answer .msg.ok")
-    assert "Request: Compare revenue by region" in page.inner_text("#analyses")
-    assert "110" in page.inner_text("#analyses")
+    assert "Request: Compare units by region" in page.inner_text("#analyses")
+    assert "11" in page.inner_text("#analyses")
     # a request that needs a clarification, answered by clicking an option
-    page.fill("#ask", "Sum revenue")
+    page.fill("#ask", "Sum units")
     page.click("#askform button[type=submit]")
     page.wait_for_selector("#answer .msg.ask button")
     page.click("#answer .msg.ask button >> nth=0")
