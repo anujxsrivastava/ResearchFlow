@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased — sampled files say so on the Rows card (2026-12-25)
+- For a file too large to load whole, the **Rows** card now reads "rows in the sample used for everything below" and a second card shows **Rows in the whole file**, with the note that all other figures are for the sample and are not scaled up. The whole-file count comes from the sampling pass and is not re-counted, so that card is not marked checked and is left out of the PDF (the sample note there still states the size).
+
 ## Unreleased — starter analyses pick the columns that matter (2026-12-25)
 - The correlation analysis no longer uses only the first 6 numeric columns: with more than 6, it uses the 6 columns that take part in the strongest correlations (found on up to 20,000 rows). The figures shown are still computed and independently checked by the normal Correlation analysis.
 - Numeric columns are ordered money-like names first (revenue, amount, price, cost...), other columns next, counts (qty, units...) last; ties keep file order. This decides the "Sum of ... by ..." analysis, the time trend and the headline cards ("Mean of amount" instead of "Mean of qty"). It is a name-based heuristic; you can still ask for any column.
