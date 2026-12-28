@@ -255,9 +255,15 @@ def session_view(session: Session) -> dict[str, Any]:
         ],
         "model_groups": _group_candidates(ws.profile.column_profiles),
         "cards": [
-            {"id": c.id, "label": c.label, "value": c.value, "detail": c.detail}
+            {
+                "id": c.id,
+                "label": c.label,
+                "value": c.value,
+                "detail": c.detail if c.verified else f"{c.detail}; counted once, not re-counted",
+                "checked": c.verified,
+            }
             for c in ws.cards
-            if c.verified
+            if c.verified or c.id == "card_rows_in_file"  # the one count that is shown, and said so
         ],
         "findings": [{"severity": f.severity, "kind": f.kind, "text": f.text} for f in ws.findings],
         "analyses": analyses,
