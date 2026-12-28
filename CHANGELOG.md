@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (documentation)
+
+- Added a six-order CSV walkthrough, contribution instructions and private reporting guidance.
+
 ## Unreleased — fixes from the Titanic video review (2026-12-25)
 - **Remove duplicates after "fill missing" now works.** The independent check wrote a filled number as `28.0` while the engine wrote `28`, so it counted one duplicate fewer (or more) and refused a correct step. Both now write a number into a text column the same way. Test: `tests/unit/test_workspace_review_round3.py`.
 - **Rows in the whole file** (sampled files) is shown on the page. It is the one card that is not re-counted a second time, and its note says so; every other unchecked card stays hidden.

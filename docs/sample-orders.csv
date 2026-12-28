@@ -1,0 +1,7 @@
+region,product,units,revenue
+North,Notebook,2,100
+South,Pen,3,60
+North,Pen,1,20
+South,Notebook,1,50
+North,Folder,3,90
+South,Folder,2,60
