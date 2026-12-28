@@ -11,6 +11,7 @@ from sie.workspace import figs
 from sie.workspace.autoplan import _numeric as _analysable_numbers
 from sie.workspace.cleaning import OUTLIER_K, _null, _numeric_values, fences
 from sie.workspace.figs import Figure
+from sie.workspace.findings_check import gap_agrees, outliers_agree
 from sie.workspace.models import AnalysisItem, Finding
 
 MAX_PER_KIND = 3
@@ -190,6 +191,7 @@ def data_findings(ds: Dataset, profile: ProfileResult, file_sha256: str, b: _Bui
         return figs.decimals_for(value)
 
     found: list[tuple[float, str, list[float]]] = []
+    disagreed: list[str] = []
     for name in _analysable_numbers(profile):
         try:
             values = [v for v in _numeric_values(ds, name) if v is not None]
@@ -211,6 +213,12 @@ def data_findings(ds: Dataset, profile: ProfileResult, file_sha256: str, b: _Bui
     for gap, name, (mean, median, lo, hi, k, extreme) in sorted(found, key=lambda t: (-t[0], t[1]))[
         :MAX_PER_KIND
     ]:
+        if not outliers_agree(
+            ds, name, OUTLIER_K,
+            {"lo": lo, "hi": hi, "k": k, "x": extreme, "mean": mean, "median": median},
+        ):  # fmt: skip
+            disagreed.append(name)
+            continue
         lie = "value lies" if k == 1 else "values lie"
         figures = [
             ff("k", int(k), f"values of {name} far from the rest"),
@@ -234,10 +242,18 @@ def data_findings(ds: Dataset, profile: ProfileResult, file_sha256: str, b: _Bui
                 "Column {V:col} has {F:k} {V:lie} far outside the usual range ({F:lo} to {F:hi}); the most extreme is {F:x}. {V:they} barely move the average, but check they are real.",
                 "profile", figures, {"col": name, "lie": lie, "they": "It does" if k == 1 else "They do"},
             )  # fmt: skip
-    _missing_pattern(ds, profile, ff, b)
+    _missing_pattern(ds, profile, ff, b, disagreed)
+    for name in disagreed:
+        b.add(
+            "quality", "info",
+            "A second check of column {V:col} did not agree with the first, so no statement about its extreme values or gaps is made.",
+            "profile", [], {"col": name},
+        )  # fmt: skip
 
 
-def _missing_pattern(ds: Dataset, profile: ProfileResult, ff: Any, b: _Builder) -> None:
+def _missing_pattern(
+    ds: Dataset, profile: ProfileResult, ff: Any, b: _Builder, disagreed: list[str]
+) -> None:
     gappy = sorted(
         (
             c
@@ -282,6 +298,11 @@ def _missing_pattern(ds: Dataset, profile: ProfileResult, ff: Any, b: _Builder) 
                     best = (z, g.name, lab, n_g, m_g)
         if best:
             _, by, lab, n_g, m_g = best
+            if not gap_agrees(
+                ds, a.name, by, lab, {"n": n_g, "m": m_g, "total": total, "miss": miss}
+            ):
+                disagreed.append(a.name)
+                continue
             b.add(
                 "quality", "warning",
                 "Column {V:col} is empty in {F:p} of the rows where {V:by} is {V:val}, against {F:q} of all rows. The gaps are not spread evenly, so filling them with one typical value (or dropping those rows) can bias results for that group.",

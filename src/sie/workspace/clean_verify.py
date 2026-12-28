@@ -29,6 +29,7 @@ from sie.workspace.cleaning import (
     StandardiseText,
     TextToDate,
     TextToNumber,
+    TreatAsEmpty,
 )
 from sie.workspace.models import Verification
 
@@ -55,9 +56,21 @@ def _numeric(series: pd.Series, na: tuple[str, ...]) -> pd.Series:
     return pd.to_numeric(pd.Series(text.tolist(), index=series.index, dtype=object))
 
 
+_NO_VALUE = ["-", "--", "n/a", "na", "null", "none", "nan", "?", "#n/a", "(blank)"]
+
+
+def _marker_mask(series: pd.Series) -> pd.Series:
+    """True where a cell is text that only says "no value" (a different route from the step's loop)."""
+    text = series.map(lambda v: v if isinstance(v, str) else None)
+    return text.str.strip().str.casefold().isin(_NO_VALUE).fillna(False).astype(bool)
+
+
 def _text_number(
-    series: pd.Series, decimal: str, thousands: str, symbols: bool = False
+    series: pd.Series, decimal: str, thousands: str, symbols: bool = False, markers: bool = False
 ) -> pd.Series:
+    if markers:
+        series = series.astype(object).mask(_marker_mask(series), None)
+
     def conv(v: Any) -> Any:
         if not isinstance(v, str):
             return v
@@ -164,7 +177,13 @@ def _expected(frame: pd.DataFrame, step: CleaningStep, na: tuple[str, ...]) -> p
     if isinstance(step, TextToNumber):
         out = frame.copy()
         out[step.column] = _text_number(
-            frame[step.column], step.decimal, step.thousands, step.symbols
+            frame[step.column], step.decimal, step.thousands, step.symbols, step.markers
+        )
+        return out
+    if isinstance(step, TreatAsEmpty):
+        out = frame.copy()
+        out[step.column] = (
+            frame[step.column].astype(object).mask(_marker_mask(frame[step.column]), None)
         )
         return out
     if isinstance(step, StandardiseText):

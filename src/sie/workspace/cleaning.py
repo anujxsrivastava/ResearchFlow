@@ -81,6 +81,17 @@ class TextToNumber(_Step):
     thousands: Literal["", ",", ".", " ", "'"] = ""
     # also ignore currency signs ($ € £ ₹ ¥), spaces and a percent sign; "5%" becomes 5, not 0.05
     symbols: bool = False
+    # cells that only say "no value" ("-", "N/A", "null"...) become empty instead of stopping the conversion
+    markers: bool = False
+
+
+class TreatAsEmpty(_Step):
+    """Cells that only say there is no value ("-", "--", "N/A", "NA", "null", "none", "nan", "?",
+    "#N/A", "(blank)"; capitals and spaces ignored) become empty, so counts, averages and filling treat
+    them as missing instead of as a category or as text."""
+
+    op: Literal["treat_as_empty"] = "treat_as_empty"
+    column: _COL
 
 
 class StandardiseText(_Step):
@@ -186,6 +197,7 @@ CleaningStep = (
     | RemoveDuplicates
     | TextToNumber
     | StandardiseText
+    | TreatAsEmpty
     | TextToDate
     | FlagOutliers
     | RemoveOutliers
@@ -397,6 +409,13 @@ def _remove_duplicates(ds: Dataset, step: RemoveDuplicates) -> tuple[Dataset, di
 
 
 SYMBOLS = "$€£₹¥%"
+EMPTY_MARKERS = frozenset(
+    {"-", "--", "n/a", "na", "null", "none", "nan", "?", "#n/a", "(blank)"}
+)  # compared after trimming and ignoring capitals
+
+
+def _is_marker(value: Any) -> bool:
+    return isinstance(value, str) and value.strip().casefold() in EMPTY_MARKERS
 
 
 def _strip_symbols(value: Any) -> Any:
@@ -407,9 +426,14 @@ def _strip_symbols(value: Any) -> Any:
 
 def _text_to_number(ds: Dataset, step: TextToNumber) -> tuple[Dataset, dict[str, Any]]:
     _require(ds.frame, [step.column], "text_to_number")
-    if step.symbols:
+    if step.symbols or step.markers:
         frame = ds.frame.copy()
-        frame[step.column] = [_strip_symbols(v) for v in frame[step.column].tolist()]
+        cells = frame[step.column].tolist()
+        if step.markers:
+            cells = [None if _is_marker(v) else v for v in cells]
+        if step.symbols:
+            cells = [_strip_symbols(v) for v in cells]
+        frame[step.column] = cells
         ds = replace(ds, frame=frame)
     plan = CleanPlan(
         parse_number=[
@@ -427,6 +451,21 @@ def _text_to_number(ds: Dataset, step: TextToNumber) -> tuple[Dataset, dict[str,
     log = next(e for e in result.log if e["operation"] == "parse_number")
     return result.dataset, _entry(
         step, len(ds.frame), len(result.dataset.frame), cells_converted=int(log["cells_changed"])
+    )
+
+
+def _treat_as_empty(ds: Dataset, step: TreatAsEmpty) -> tuple[Dataset, dict[str, Any]]:
+    _require(ds.frame, [step.column], "treat_as_empty")
+    cells = ds.frame[step.column].tolist()
+    found = sorted({v.strip() for v in cells if _is_marker(v)})
+    frame = ds.frame.copy()
+    frame[step.column] = [None if _is_marker(v) else v for v in cells]
+    return replace(ds, frame=frame), _entry(
+        step,
+        len(ds.frame),
+        len(frame),
+        cells_changed=sum(1 for v in cells if _is_marker(v)),
+        markers=found[:8],
     )
 
 
@@ -656,6 +695,7 @@ _RUN = {
     "remove_duplicates": _remove_duplicates,
     "text_to_number": _text_to_number,
     "standardise_text": _standardise_text,
+    "treat_as_empty": _treat_as_empty,
     "text_to_date": _text_to_date,
     "flag_outliers": _flag,
     "remove_outliers": _remove_outliers,
@@ -737,6 +777,11 @@ def describe(entry: dict[str, Any], source_sha256: str) -> str:
             else ""
         )
         return f"{n(k)} {p['column']} {noun} converted from text to numbers.{extra}"
+    if op == "treat_as_empty":
+        k = entry["cells_changed"]
+        noun = "cell" if k == 1 else "cells"
+        shown = ", ".join(f"'{m}'" for m in entry["markers"])
+        return f"{n(k)} {p['column']} {noun} ({shown}) became empty."
     if op == "standardise_text":
         k = entry["cells_changed"]
         noun = "value was" if k == 1 else "values were"
@@ -819,6 +864,8 @@ def step_title(step: CleaningStep) -> str:
         return f"Convert {step.column} to numbers"
     if isinstance(step, StandardiseText):
         return f"Merge spelling variants in {step.column}"
+    if isinstance(step, TreatAsEmpty):
+        return f"Treat '-' and 'N/A' as empty in {step.column}"
     if isinstance(step, TextToDate):
         return f"Convert {step.column} to dates ({DATE_FORMAT_WORDS[step.format]})"
     if isinstance(step, FlagOutliers):
@@ -859,12 +906,19 @@ def _percent(part: int, whole: int, source: str) -> str:
     )
 
 
-def _plain_numbers(ds: Dataset, column: str, symbols: bool = False) -> str | None:
+def _plain_numbers(
+    ds: Dataset, column: str, symbols: bool = False, markers: bool = False
+) -> str | None:
     """The separators that make every value of a text column a number, or None. With ``symbols`` the
     currency signs, spaces and % signs are ignored first."""
-    if symbols:
+    if symbols or markers:
         frame = ds.frame.copy()
-        frame[column] = [_strip_symbols(v) for v in frame[column].tolist()]
+        cells = frame[column].tolist()
+        if markers:
+            cells = [None if _is_marker(v) else v for v in cells]
+        if symbols:
+            cells = [_strip_symbols(v) for v in cells]
+        frame[column] = cells
         ds = replace(ds, frame=frame)
     values = [v for v in ds.frame[column].tolist() if not _null(v, ds)]
     if not values or not all(isinstance(v, str) for v in values):
@@ -893,6 +947,7 @@ def _plain_numbers(ds: Dataset, column: str, symbols: bool = False) -> str | Non
 
 MIN_ROWS_FOR_UNIQUE = 20  # fewer rows than this: "every value is different" says nothing
 UNIQUE_SHARE = 0.95
+UNIQUE_FILLED = 0.5  # unique text counts when at least this share of rows is filled
 _ID_WORD_SET = {"id", "ids", "uuid", "guid", "key", "code", "number", "no", "num", "ref", "index"}
 
 
@@ -953,10 +1008,14 @@ def _unused_column_suggestions(
         elif (
             rows >= MIN_ROWS_FOR_UNIQUE
             and c.distinct >= UNIQUE_SHARE * c.non_null
-            and c.non_null >= UNIQUE_SHARE * rows
             and (
-                (c.type in ("integer", "text") and _id_like_name(c.name))
-                or (c.type == "text" and c.distinct == c.non_null)
+                (
+                    c.type in ("integer", "text")
+                    and _id_like_name(c.name)
+                    and c.non_null >= UNIQUE_SHARE * rows
+                )
+                # free text: some cells may be empty, but nearly every filled one is different
+                or (c.type == "text" and c.non_null >= UNIQUE_FILLED * rows)
             )
         ):
             out.append(
@@ -1029,6 +1088,14 @@ def suggest(
             )
         )
     cols: list[ColumnProfile] = profile.column_profiles
+    has_markers = {
+        c.name: sum(1 for v in ds.frame[c.name].tolist() if _is_marker(v) and not _null(v, ds))
+        for c in cols
+        if c.type in ("text", "mixed")
+    }
+    has_markers = {k: v for k, v in has_markers.items()} | {
+        c.name: 0 for c in cols if c.name not in has_markers
+    }
     for c in cols:
         # "mixed" too: "320.12" next to "1,234.50" is a mix only because of the separators
         if c.type in ("text", "mixed") and c.non_null:
@@ -1056,6 +1123,42 @@ def suggest(
                         ),
                     )
                 )
+            elif has_markers[c.name] and (
+                seps := _plain_numbers(ds, c.name, symbols=True, markers=True)
+            ):
+                decimal, thousands = seps.split("|")
+                k = has_markers[c.name]
+                out.append(
+                    Suggestion(
+                        f"text_to_number:{c.name}",
+                        f"Convert {c.name} to numbers ('-' and 'N/A' become empty)",
+                        f"Apart from {n(k)} {'cell' if k == 1 else 'cells'} that only say 'no value' "
+                        f"('-', 'N/A'...), every filled {c.name} value is a number (currency signs, "
+                        "spaces and % ignored). Those cells become empty; nothing is guessed.",
+                        TextToNumber(  # type: ignore[arg-type]
+                            column=c.name,
+                            decimal=decimal,
+                            thousands=thousands,
+                            symbols=True,
+                            markers=True,
+                        ),
+                    )
+                )
+    for c in cols:
+        if c.type in ("text", "mixed") and c.non_null and has_markers[c.name]:
+            if f"text_to_number:{c.name}" in {x.id for x in out}:
+                continue  # the number conversion already empties them
+            k = has_markers[c.name]
+            out.append(
+                Suggestion(
+                    f"treat_as_empty:{c.name}",
+                    f"Treat '-' and 'N/A' as empty in {c.name}",
+                    f"{n(k)} {c.name} {'cell only says' if k == 1 else 'cells only say'} 'no value' "
+                    "('-', 'N/A', 'null'...). As text they count as a category of their own; as empty "
+                    "they count as missing.",
+                    TreatAsEmpty(column=c.name),
+                )
+            )
     for c in cols:
         if c.type == "text" and c.non_null and not _plain_numbers(ds, c.name, symbols=True):
             present = [v for v in ds.frame[c.name].tolist() if not _null(v, ds)]

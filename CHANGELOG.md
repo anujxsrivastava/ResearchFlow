@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — "no value" markers, unique text, second check of findings (2026-12-28)
+- New step **Treat '-' and 'N/A' as empty** (`treat_as_empty`; also `--`, NA, null, none, nan, ?, #N/A, (blank); capitals and spaces ignored). Suggested for text columns that contain them, logged, undoable and re-done by the independent cleaning check.
+- **Convert text to numbers** can also turn those markers into empty cells (`markers`), so a `$1,200.50` column with some `N/A` now gets a one-click number suggestion instead of none.
+- Free text with a different value in nearly every filled cell is now suggested for removal even when some cells are empty (still "your call", not in "Apply all").
+- The outlier and uneven-gap findings are now re-computed a second way (numpy percentiles, `statistics.median`, boolean masks; `findings_check`). A finding is reported only when both agree; if they ever disagree the page says a second check disagreed and makes no statement. This replaces the earlier note that these findings were not re-checked.
+
 ## Unreleased — group by two or three columns (2026-12-25)
 - "Sum units by region and product" (or "region, product") gives one row per combination, shown as a table, largest first; up to three columns. Uses the existing group-aggregate engine and is re-computed by the independent verifier. Repeated or non-groupable (date) columns and unknown names are explained in words.
 - "Show outliers" and "Why is X low?" are still not analyses, but now get a useful reply: where to sort/flag extreme values, and that the tool describes data and cannot say why (suggesting a two-column comparison).
