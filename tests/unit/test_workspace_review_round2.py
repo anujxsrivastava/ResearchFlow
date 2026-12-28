@@ -77,7 +77,8 @@ def test_a_column_without_blanks_gets_no_extra_column():
 def test_compare_does_not_repeat_the_starter_chart_under_another_spec():
     s = start_session(titanic(), "t.csv")
     before = len(s.workspace.items)
-    step = s.ask("Compare Survived by Sex")
+    # Fare is money-like, so it is the measure the starter charts use
+    step = s.ask("Compare Fare by Sex")
     assert step.kind == "already_shown" and not s.items
     assert len(s.workspace.items) == before
 

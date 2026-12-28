@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — fixes from the Titanic video review (2026-12-25)
+- **Remove duplicates after "fill missing" now works.** The independent check wrote a filled number as `28.0` while the engine wrote `28`, so it counted one duplicate fewer (or more) and refused a correct step. Both now write a number into a text column the same way. Test: `tests/unit/test_workspace_review_round3.py`.
+- **Rows in the whole file** (sampled files) is shown on the page. It is the one card that is not re-counted a second time, and its note says so; every other unchecked card stays hidden.
+- **Headline figure:** money names are ranked by the earlier word of the list (revenue, amount ... before price), not by column order; `fare`, `charge` and `earning` count as money. `Mean of Survived` is no longer the headline when a Fare column exists.
+- **History:** the same refusal repeated straight after itself is one note, not a pile. Two different invalid inputs with the same reason (text, null) also give one note.
+
 ## Unreleased — group by two or three columns (2026-12-25)
 - "Sum units by region and product" (or "region, product") gives one row per combination, shown as a table, largest first; up to three columns. Uses the existing group-aggregate engine and is re-computed by the independent verifier. Repeated or non-groupable (date) columns and unknown names are explained in words.
 - "Show outliers" and "Why is X low?" are still not analyses, but now get a useful reply: where to sort/flag extreme values, and that the tool describes data and cannot say why (suggesting a two-column comparison).

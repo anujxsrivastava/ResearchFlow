@@ -71,17 +71,21 @@ def _numeric(profile: ProfileResult) -> list[str]:
 _MONEY = (
     "revenue", "amount", "sales", "sale", "price", "total", "cost", "profit", "income", "salary",
     "spend", "turnover", "fee", "payment", "balance", "value", "margin", "budget", "wage",
+    "fare", "charge", "earning",
 )  # fmt: skip
 _QUANTITY = ("qty", "quantity", "units", "count", "num", "items", "pieces")
 CORRELATION_SCAN_ROWS = 20_000
 
 
-def _name_rank(name: str) -> int:
-    """0 for a name that sounds like money, 1 for anything else, 2 for a count of things: the quantity a
-    person usually wants first is the money one. A heuristic on the name only; ties keep column order."""
+def _name_rank(name: str) -> float:
+    """Under 1 for a name that sounds like money, 1 for anything else, 2 for a count of things: the quantity
+    a person usually wants first is the money one. Among money names the earlier word of ``_MONEY`` wins
+    (revenue and amount before price), so a total is not pushed behind a unit price by column order alone.
+    A heuristic on the name only; ties keep column order."""
     low = name.lower()
-    if any(w in low for w in _MONEY):
-        return 0
+    hits = [i for i, w in enumerate(_MONEY) if w in low]
+    if hits:
+        return min(hits) / 100
     if any(w in low for w in _QUANTITY):
         return 2
     return 1
