@@ -6,6 +6,10 @@
 - Free text with a different value in nearly every filled cell is now suggested for removal even when some cells are empty (still "your call", not in "Apply all").
 - The outlier and uneven-gap findings are now re-computed a second way (numpy percentiles, `statistics.median`, boolean masks; `findings_check`). A finding is reported only when both agree; if they ever disagree the page says a second check disagreed and makes no statement. This replaces the earlier note that these findings were not re-checked.
 
+## Unreleased (documentation)
+
+- Added a six-order CSV walkthrough, contribution instructions and private reporting guidance.
+
 ## Unreleased — fixes from the Titanic video review (2026-12-25)
 - **Remove duplicates after "fill missing" now works.** The independent check wrote a filled number as `28.0` while the engine wrote `28`, so it counted one duplicate fewer (or more) and refused a correct step. Both now write a number into a text column the same way. Test: `tests/unit/test_workspace_review_round3.py`.
 - **Rows in the whole file** (sampled files) is shown on the page. It is the one card that is not re-counted a second time, and its note says so; every other unchecked card stays hidden.

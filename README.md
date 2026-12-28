@@ -63,6 +63,19 @@ The CLI checks each analysis independently. Exit code `0` means all analyses pas
 
 ---
 
+## Check your first report
+
+[Download the project ZIP](https://github.com/anujxsrivastava/ResearchFlow/archive/refs/heads/main.zip), extract it and follow the quickstart above. Load [sample-orders.csv](docs/sample-orders.csv) from the docs folder. These six fictional orders let you check the answers yourself.
+
+| Ask the workspace | Expected result |
+| --- | --- |
+| `Sum revenue by region` | North 210, South 170 |
+| `Sum units by product` | Folder 5, Pen 4, Notebook 3 |
+
+The revenue chart may already be on the dashboard. If the app says it is already shown, check that chart. North's three orders add up to 100 + 20 + 90. After the units question, ask `Show as table` and check that Folder still leads with 5 units. If you get a different answer, [report it with the sample](CONTRIBUTING.md).
+
+[Privacy and reporting](SECURITY.md)
+
 ## Sports analytics pipeline
 
 ResearchFlow is being built as a **competition-agnostic sports research and intelligence engine**: it collects official multi-sport results, stores them as clean event-level data, runs deterministic analytics and shows the findings on a dashboard.
