@@ -27,7 +27,9 @@ from sie.datasets.models import (
     GroupAggregate,
     OperationError,
     OperationResult,
+    Overall,
     Provenance,
+    Share,
     TimeTrend,
     TopN,
     ValueCounts,
@@ -631,6 +633,44 @@ def _op_value_counts(spec: ValueCounts, run: _Run) -> pd.DataFrame:
     return _table(columns, rows)
 
 
+def _op_overall(spec: Overall, run: _Run) -> pd.DataFrame:
+    """One metric over every row: the rows, the rows that hold the column, and the figure."""
+    column, _ = parse_metric(spec.metric)
+    _metric_values(run, spec.metric, [], warn=False)  # validates the column and function
+    everything = list(range(len(run.ds.frame)))
+    value, col = _metric_values(run, spec.metric, everything)
+    held = sum(1 for v in col.values if v is not None)
+    run.rows_used = len(everything)
+    _note_metric_nulls(run, [spec.metric])
+    run.extra["order"] = "one row"
+    return _table(["rows", f"rows with {column}", spec.metric], [[len(everything), held, value]])
+
+
+def _op_share(spec: Share, run: _Run) -> pd.DataFrame:
+    """Each group's sum of ``measure`` and its percentage of the sum over all groups."""
+    label = f"{spec.measure}:sum"
+    columns, rows, keys = _grouped_rows(run, [spec.by], [label])
+    at = columns.index(label)
+    sums = [r[at] for r in rows]
+    if any(v is not None and v < 0 for v in sums) or any(
+        v < 0 for v in run.col(spec.measure).values if v is not None
+    ):
+        raise OperationError(
+            f"{spec.measure!r} has negative values, so a share of the total is not meaningful"
+        )
+    total = math.fsum(v for v in sums if v is not None)
+    if total == 0:
+        raise OperationError(f"the total of {spec.measure!r} is 0, so shares are undefined")
+    order = _sorted_by_metric(rows, keys, at, True)
+    out = []
+    for i in order:
+        value = rows[i][at]
+        out.append([*rows[i], None if value is None else value / total * 100])
+    run.extra["order"] = f"{label} descending, ties by group keys ascending (null last)"
+    run.extra["share_definition"] = "group sum / sum over all groups x 100"
+    return _table([*columns, "share_pct"], out)
+
+
 _DISPATCH = {
     "describe": _op_describe,
     "group_aggregate": _op_group_aggregate,
@@ -638,6 +678,8 @@ _DISPATCH = {
     "time_trend": _op_time_trend,
     "correlation": _op_correlation,
     "value_counts": _op_value_counts,
+    "overall": _op_overall,
+    "share": _op_share,
 }
 
 

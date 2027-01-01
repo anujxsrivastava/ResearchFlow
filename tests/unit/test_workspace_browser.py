@@ -97,7 +97,7 @@ def test_the_whole_journey_in_the_browser(browser, base, tmp_path, vname, scheme
     assert "Request: Compare units by region" in page.inner_text("#analyses")
     assert "11" in page.inner_text("#analyses")
     # a request that needs a clarification, answered by clicking an option
-    page.fill("#ask", "Sum units")
+    page.fill("#ask", "Trend of units")
     page.click("#askform button[type=submit]")
     page.wait_for_selector("#answer .msg.ask button")
     page.click("#answer .msg.ask button >> nth=0")

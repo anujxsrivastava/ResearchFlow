@@ -20,7 +20,7 @@ REQUESTS = [
     "Average units by product",
     "Top 2 product by units",
     "Sum sales by month",  # unsupported: no such column
-    "Sum units",  # clarification
+    "Trend of units",  # clarification: which unit of time?
     "Show as line chart",  # unsupported on a category result
 ]
 
@@ -84,7 +84,7 @@ def test_result_hash_comes_from_the_engine():
 def test_failed_requests_change_nothing():
     s = run(requests=["Sum units by region"])
     before = (len(s.items), s._current)
-    for bad in ("Sum sales by month", "Sum units", "DROP TABLE x", "Show as line chart"):
+    for bad in ("Sum sales by month", "Trend of units", "DROP TABLE x", "Show as line chart"):
         s.ask(bad)
     assert (len(s.items), s._current) == before
     assert s.ask("Show as table").kind == "chart_change"  # the earlier plan is still current

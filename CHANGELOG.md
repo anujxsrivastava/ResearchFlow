@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — plain-language requests (2027-01-01)
+Found by an outside review (these five sentences were "Unsupported" or asked for a group): each now works and is independently checked.
+- **A total needs no group.** "What is the total revenue?", "Total revenue", "Sum revenue", "how much revenue", "Average unit price" now answer with one figure (rows, rows that hold the column, the figure). "Add 'by <column>' to split it." New operation `overall`.
+- **Percentages.** "What percentage of revenue comes from Pen?" finds the column that holds Pen and answers in words ("Pen: 32.4% of the total revenue (892 of 2751)") with every value's share in the table; "Percentage of revenue by product" shows all of them. New operation `share` (refused for negative values). A value found in two columns asks which. "Rate of <not 0/1 column>" is still refused; only percentage/share/proportion mean a share.
+- **Strongest correlations** and "Correlation between revenue and quantity" (identifiers left out, at most 8 columns when none are named). Pearson only, all pairs in a heatmap/table; it says nothing about cause.
+- **Hinglish:** "revenue kitna hai", "revenue ka total / average / ausat / kul", "kul revenue". "kitna hai" uses the sum, or the average for a unit-price-like name.
+- Column names now also match ignoring spaces, underscores and hyphens ("Unit Price" = `unit_price`, with a visible note). Look-alike and invisible characters still never match.
+- Both new operations have their own independent check (`overall`, `share` in `verify.py`); a wrong figure, a missing column or a wrong row set is "unverified". Docs: eight operations now.
+- Limits: still a fixed grammar with a few more phrasings, not general language understanding; no follow-up context ("and for South?"); the correlation table is not sorted by strength.
+- Tests: `test_workspace_nl_requests.py`. Older tests that expected "Sum units" to ask for a group or the registry to list six operations were updated.
+
 ## Unreleased — column roles: money is not an id, a code is not a quantity (2027-01-01)
 Found by an outside review and reproduced on this code; each one is fixed and tested.
 - **A revenue/salary/price/quantity column whose whole numbers are all different is no longer taken for an identifier** (before, a 12-row sales file got no revenue analysis at all). It stays an identifier when its name says so (id, key, code, number, no...) or its values are a gap-free run 1..n (a row counter). Heuristic on the name only.
