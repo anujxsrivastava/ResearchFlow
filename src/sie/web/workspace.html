@@ -747,8 +747,13 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
     }
     box.appendChild(top);
     if (a.request) box.appendChild(el("p", { "class": "mut sm", text: "Request: " + a.request }));
+    function howBlock() {
+      if (!a.method || !a.method.length) return null;
+      return el("details", { "class": "help" }, [el("summary", { text: "How this was calculated" })].concat(a.method.map(function (t) { return el("p", { text: t }); })));
+    }
     if (!a.exportable) {
       box.appendChild(el("p", { "class": "bad", text: "Not shown: " + (a.reason || "not verified") }));
+      var hb = howBlock(); if (hb) box.appendChild(hb);
       return box;
     }
     var tableNode = a.table ? renderTable(a.table) : null;
@@ -767,6 +772,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
       links.appendChild(el("a", { "class": "btn", href: "/api/export/" + a.id + "." + ext, download: "", text: ext.toUpperCase() }));
     });
     box.appendChild(links);
+    var how = howBlock(); if (how) box.appendChild(how);
     return box;
   }
 
@@ -1041,6 +1047,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
     var cut = step.message.indexOf("Supported requests:");
     var head = cut > 0 ? step.message.slice(0, cut).trim() : step.message;
     var m = el("div", { "class": "msg error fade" }, [el("div", { text: head })]);
+    if (step.options && step.options.length) { m.appendChild(el("div", { "class": "sm", text: "Did you mean:" })); m.appendChild(chipRow(step.options)); }
     var tries = suggestRequests();
     if (tries.length) { m.appendChild(el("div", { "class": "sm", text: "Try one of these on your data:" })); m.appendChild(chipRow(tries)); }
     else if (last && last.columns.length) {
@@ -1054,7 +1061,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
   function showStep(step) {
     var box = $("answer"); clear(box);
     if (step.kind === "unsupported") { box.appendChild(unsupportedBox(step)); return; }
-    var kind = step.kind === "plan" || step.kind === "chart_change" || step.kind === "already_shown" || step.kind === "clean" || step.kind === "clean_undo" || step.kind === "model" || step.kind === "removed" || step.kind === "cleared" ? "ok" : step.kind === "clarification" ? "ask" : "error";
+    var kind = step.kind === "plan" || step.kind === "chart_change" || step.kind === "already_shown" || step.kind === "clean" || step.kind === "clean_undo" || step.kind === "model" || step.kind === "removed" || step.kind === "cleared" || step.kind === "answer" ? "ok" : step.kind === "clarification" ? "ask" : "error";
     var m = el("div", { "class": "msg " + kind + " fade" }, [el("div", { text: step.message })]);
     (step.notes || []).forEach(function (n) { m.appendChild(el("div", { "class": "mut sm", text: n })); });
     if (step.options && step.options.length) {

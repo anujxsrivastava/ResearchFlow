@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — ask about the data itself (2027-01-01)
+- The Ask bar answers questions about the file: rows/columns, column list, missing values, duplicates, "which columns can I remove" (from the Clean suggestions), "tell me about `<column>`", summary, reliability, method, and owner/source (answers honestly that a CSV does not say). Answers come from the profile and findings; nothing new is calculated. New module `workspace/about.py`, step kind `answer`.
+- Every result card has "How this was calculated": a plain recipe from the result's own spec plus its check status (`workspace/method.py`).
+- A request that is not understood now offers "Did you mean:" chips, each a real request the planner accepts (`planner.did_you_mean`).
+- Tests: `tests/unit/test_workspace_about.py`. Doc: `docs/WORKSPACE_ASK_ABOUT_DATA.md`.
+
 ## Unreleased — "no value" markers, unique text, second check of findings (2026-12-28)
 - New step **Treat '-' and 'N/A' as empty** (`treat_as_empty`; also `--`, NA, null, none, nan, ?, #N/A, (blank); capitals and spaces ignored). Suggested for text columns that contain them, logged, undoable and re-done by the independent cleaning check.
 - **Convert text to numbers** can also turn those markers into empty cells (`markers`), so a `$1,200.50` column with some `N/A` now gets a one-click number suggestion instead of none.

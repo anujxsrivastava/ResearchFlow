@@ -20,6 +20,7 @@ from typing import Any, BinaryIO
 from sie.datasets import CleanPlan, DatasetError, Limits, LoadOptions, run_operation
 from sie.datasets.models import LimitExceeded
 from sie.datasets.provenance import result_sha256
+from sie.workspace.about import Facts, answer_about
 from sie.workspace.build import Workspace, build_workspace
 from sie.workspace.charts import render_chart
 from sie.workspace.cleaning import (
@@ -44,6 +45,7 @@ from sie.workspace.planner import (
     NeedsClarification,
     Plan,
     Unsupported,
+    did_you_mean,
     plan_request,
     shown,
 )
@@ -95,7 +97,7 @@ class ReplayMismatch(Exception):
 class Step:
     index: int
     request: str
-    # plan | chart_change | already_shown | clarification | unsupported | clean | clean_undo | clean_rejected
+    # plan | chart_change | already_shown | clarification | unsupported | answer | clean | clean_undo | clean_rejected
     kind: str
     message: str  # interpretation, question or reason
     spec: dict[str, Any] | None = None
@@ -213,8 +215,31 @@ class Session:
             step = self._record(request, "clarification", outcome.question, options=outcome.options)
         else:
             assert isinstance(outcome, Unsupported)
-            step = self._record(request, "unsupported", outcome.reason)
+            said = self._about(request) if isinstance(text, str) else None
+            if said:  # a question about the data itself, answered from the profile
+                return self._record(request, "answer", said)
+            guesses = did_you_mean(text, profile) if isinstance(text, str) else ()
+            step = self._record(request, "unsupported", outcome.reason, options=guesses)
         return step
+
+    def _about(self, request: str) -> str | None:
+        ws = self.workspace
+        removable = [
+            f"{sg.label.rstrip('.')} ({sg.reason.rstrip('.')})."
+            for sg in self.suggestions()
+            if getattr(sg.step, "op", "") == "drop_column"
+        ]
+        checked = sum(1 for i in self.items if i.exportable)
+        facts = Facts(
+            file_name=ws.source.name,
+            size_bytes=ws.source.size_bytes,
+            findings=[f.text.rstrip() for f in ws.findings if f.severity == "warning"]
+            or [f.text.rstrip() for f in ws.findings[:3]],
+            removable=removable,
+            cleaning_steps=len(self.cleaning),
+            checked=f"{checked} of {len(self.items)} results independently checked",
+        )
+        return answer_about(request, ws.profile, facts)
 
     # -- internals ---------------------------------------------------------------------------------
     def _next_id(self) -> str:
