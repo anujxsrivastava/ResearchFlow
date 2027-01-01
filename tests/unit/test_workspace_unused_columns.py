@@ -54,3 +54,15 @@ def test_mostly_empty_column_keeps_its_single_existing_suggestion():
 def test_every_suggestion_dict_says_whether_it_is_optional():
     got = _suggest(_table())
     assert all("optional" in x.to_dict() for x in got.values())
+
+
+def test_flag_outliers_is_never_part_of_apply_all_and_the_finding_reads_well():
+    rows = ["id,amount"] + [f"{i},{100 + i % 50}" for i in range(60)] + ["99,99999"]
+    got = _suggest("\n".join(rows) + "\n")
+    flag = got["flag_outliers:amount"]
+    assert flag.optional is True
+    from sie.workspace.session import start_session
+
+    ws = start_session(("\n".join(rows) + "\n").encode(), "t.csv").workspace
+    text = " ".join(f.text for f in ws.findings)
+    assert "do barely" not in text
