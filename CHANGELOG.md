@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — calmer workspace layout (2027-01-01)
+
+- One compact status line replaces the "Loaded." banner, the four tiles and the file line; Overview shows charts before key figures; help lines get an icon; icon theme toggle; tab row fades on narrow screens; status numbers use the browser locale. UI only. See `docs/WORKSPACE_CALM_LAYOUT.md`.
+
 ## Unreleased — ask about the data itself (2027-01-01)
 - The Ask bar answers questions about the file: rows/columns, column list, missing values, duplicates, "which columns can I remove" (from the Clean suggestions), "tell me about `<column>`", summary, reliability, method, and owner/source (answers honestly that a CSV does not say). Answers come from the profile and findings; nothing new is calculated. New module `workspace/about.py`, step kind `answer`.
 - Every result card has "How this was calculated": a plain recipe from the result's own spec plus its check status (`workspace/method.py`).
