@@ -89,6 +89,14 @@ def _loaded(browser, base, tmp_path, width=1280, data=SALES):
     return page, problems
 
 
+def _rows_now(text: str) -> int:
+    import re
+
+    return int(
+        re.search(r"([\d,.\s]+) rows", text).group(1).replace(",", "").replace(".", "").strip()
+    )
+
+
 def test_hover_select_sort_and_keep_only(browser, base, tmp_path):
     page, problems = _loaded(browser, base, tmp_path)
     art = page.locator("#starter article", has=page.locator("svg.ichart")).first
@@ -106,12 +114,13 @@ def test_hover_select_sort_and_keep_only(browser, base, tmp_path):
         for x in art.locator("g.bg").all()
     ]
     assert values == sorted(values, reverse=True)
-    rows_before = int(page.locator(".strip b").first.inner_text())
+    rows_before = _rows_now(page.inner_text("#srcinfo"))
     art.get_by_role("button", name="Keep only").click()
     page.wait_for_function(
-        "n => Number(document.querySelector('.strip b').textContent) < n", arg=rows_before
+        "n => Number(/([\\d,.\\s]+) rows/.exec(document.getElementById('srcinfo').textContent)[1].replace(/\\D/g, '')) < n",
+        arg=rows_before,
     )
-    assert page.locator(".strip b").nth(2).inner_text() == "1"  # one undoable cleaning step
+    assert "1 cleaning step" in page.inner_text("#srcinfo")  # one undoable cleaning step
     assert problems == []
 
 

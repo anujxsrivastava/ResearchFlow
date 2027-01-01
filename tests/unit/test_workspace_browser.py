@@ -414,3 +414,42 @@ def test_theme_switch_changes_the_page_and_the_chart_images(browser, base, tmp_p
     assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "light"
     assert problems == []
     context.close()
+
+
+@pytest.mark.parametrize("vname", ["desktop", "mobile"])
+def test_calm_layout_one_status_line_charts_first(browser, base, tmp_path, vname):
+    context, page, problems = open_page(browser, base, vname, "light")
+    csv = tmp_path / "sales.csv"
+    csv.write_bytes(SALES)
+    page.set_input_files("#file", str(csv))
+    page.wait_for_selector("#cards .card")
+    # one compact status line, no permanent "Loaded." banner, no tile strip
+    assert page.locator("#msg .msg").count() == 0
+    assert page.locator("#strip").count() == 0
+    assert "results checked" in page.inner_text("#srcinfo")
+    # the charts come before the key figures on Overview
+    assert page.evaluate(
+        "document.getElementById('starter').compareDocumentPosition(document.getElementById('figs')) & 4"
+    )
+    # the icon theme toggle still flips the theme and keeps an accessible name
+    assert page.get_attribute("#theme", "aria-label")
+    before = page.evaluate("document.documentElement.getAttribute('data-theme')")
+    page.click("#theme")
+    assert page.evaluate("document.documentElement.getAttribute('data-theme')") != before
+    # the tab bar stays reachable while scrolling
+    page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+    assert page.locator("#tabs").is_visible()
+    box = page.locator("#tabs").bounding_box()
+    assert box is not None and box["y"] >= 0
+    # "how this was calculated" is on a verified chart
+    assert (
+        page.locator("#starter details.help summary", has_text="How this was calculated").count()
+        >= 1
+    )
+    # a question about the data is answered in words; a near-miss offers "Did you mean"
+    page.fill("#ask", "how many rows and columns")
+    page.click("#askform button[type=submit]")
+    page.wait_for_selector("#answer .msg")
+    assert "8" in page.inner_text("#answer")
+    assert problems == []
+    context.close()
