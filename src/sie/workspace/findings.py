@@ -239,8 +239,8 @@ def data_findings(ds: Dataset, profile: ProfileResult, file_sha256: str, b: _Bui
         else:
             b.add(
                 "quality", "info",
-                "Column {V:col} has {F:k} {V:lie} far outside the usual range ({F:lo} to {F:hi}); the most extreme is {F:x}. {V:they} barely move the average, but check they are real.",
-                "profile", figures, {"col": name, "lie": lie, "they": "It does" if k == 1 else "They do"},
+                "Column {V:col} has {F:k} {V:lie} far outside the usual range ({F:lo} to {F:hi}); the most extreme is {F:x}. {V:they} the average, but check they are real.",
+                "profile", figures, {"col": name, "lie": lie, "they": "It barely moves" if k == 1 else "They barely move"},
             )  # fmt: skip
     _missing_pattern(ds, profile, ff, b, disagreed)
     for name in disagreed:

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased — review notes from the Titanic walkthrough (2027-01-01)
+- "Flag outliers" suggestions change nothing, so they are now "(your call)" and left out of "Apply all" (they also showed a different count after a fill had narrowed the range).
+- Wording: "They barely move the average" (was "They do barely move").
+
 ## Unreleased — "no value" markers, unique text, second check of findings (2026-12-28)
 - New step **Treat '-' and 'N/A' as empty** (`treat_as_empty`; also `--`, NA, null, none, nan, ?, #N/A, (blank); capitals and spaces ignored). Suggested for text columns that contain them, logged, undoable and re-done by the independent cleaning check.
 - **Convert text to numbers** can also turn those markers into empty cells (`markers`), so a `$1,200.50` column with some `N/A` now gets a one-click number suggestion instead of none.
