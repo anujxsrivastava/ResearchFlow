@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased — the column summary is now fully checked (2027-01-01)
+- The independent check of the **Column summary** table recomputed only count, nulls, mean, median, min and max. A wrong standard deviation, 25th/75th percentile, distinct count or text length, or a column whose row was missing, still showed "verified". Found by an outside review and reproduced (std, p25 and distinct set to 999999 and a row removed: still "verified").
+- It now recomputes every figure of every row a second way (numpy/pandas): distinct, std (n-1), p25/p75 (linear interpolation), min/max of numbers, dates and text, text lengths, plus that the type really matches the values (a column cannot be relabelled to skip the checks), that fields that do not apply are empty, and that the rows are exactly the expected columns in file order.
+- Tests: `test_workspace_verify_describe.py` (each tampered figure, missing/extra/reordered row, missing metric column, relabelled type).
+- Not covered by this check: min/max of boolean columns (distinct is checked).
+
 ## Unreleased — review notes from the Titanic walkthrough (2027-01-01)
 - "Flag outliers" suggestions change nothing, so they are now "(your call)" and left out of "Apply all" (they also showed a different count after a fill had narrowed the range).
 - Wording: "They barely move the average" (was "They do barely move").
