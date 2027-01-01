@@ -147,7 +147,7 @@ def test_upload_state_ask_and_history(client):
 
 def test_clarification_and_unsupported_come_back_as_steps(client):
     client.upload()
-    _, out = client.ask("Sum units")
+    _, out = client.ask("Trend of units")
     assert out["step"]["kind"] == "clarification" and out["step"]["options"]
     for option in out["step"]["options"]:
         assert client.ask(option)[1]["step"]["kind"] == "plan"

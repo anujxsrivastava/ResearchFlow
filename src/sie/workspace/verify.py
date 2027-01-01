@@ -27,6 +27,8 @@ from sie.datasets.models import (
     Dataset,
     Describe,
     GroupAggregate,
+    Overall,
+    Share,
     TimeTrend,
     TopN,
     ValueCounts,
@@ -262,6 +264,71 @@ def _group_aggregate(ds: Dataset, spec: GroupAggregate, table: pd.DataFrame) -> 
     c = _Check()
     expected = _verify_groups(ds, table, list(spec.by), list(spec.metrics), c)
     c.eq("number of groups", len(table), len(expected))
+    return c.done()
+
+
+def _overall(ds: Dataset, spec: Overall, table: pd.DataFrame) -> Verification:
+    c = _Check()
+    na = tuple(ds.options.na_values)
+    column, function = parse_metric(spec.metric)
+    expected_columns = ["rows", f"rows with {column}", spec.metric]
+    c.true(
+        f"the table has the columns {list(table.columns)}, expected {expected_columns}",
+        list(table.columns) == expected_columns,
+    )
+    c.true(f"the table has {len(table)} rows, expected 1", len(table) == 1)
+    if c.mismatches:
+        return c.done()
+    row = table.iloc[0]
+    series, function = _metric_series(ds, spec.metric, na)
+    present = series.dropna()
+    c.eq("rows", row["rows"], len(ds.frame))
+    c.eq(
+        f"rows with {column}",
+        row[f"rows with {column}"],
+        int(_clean(ds.frame[column], na).notna().sum()),
+    )
+    if function == "count":
+        want: Any = len(present)
+    elif function == "distinct":
+        want = int(present.nunique())
+    elif not len(present):
+        want = None
+    elif function == "sum":
+        want = present.sum()
+    elif function == "mean":
+        want = present.mean()
+    elif function == "median":
+        want = present.median()
+    else:
+        try:
+            want = getattr(present, function)()
+        except TypeError as exc:
+            raise NotVerifiable(f"{function} over mixed values") from exc
+    c.eq(spec.metric, row[spec.metric], want)
+    return c.done()
+
+
+def _share(ds: Dataset, spec: Share, table: pd.DataFrame) -> Verification:
+    c = _Check()
+    label = f"{spec.measure}:sum"
+    expected = _verify_groups(ds, table, [spec.by], [label], c)
+    c.eq("number of groups", len(table), len(expected))
+    sums = [v[label] for v in expected.values() if v[label] is not None]
+    total = math.fsum(float(v) for v in sums)
+    c.true("the total of the measure is not positive", total > 0)
+    if total > 0:
+        for _, row in table.iterrows():
+            want = expected.get((row[spec.by],), {}).get(label)
+            c.eq(
+                f"share of {row[spec.by]!r}",
+                row["share_pct"],
+                None if want is None else float(want) / total * 100,
+            )
+        shares = [float(v) for v in table["share_pct"].tolist() if v is not None and v == v]
+        c.true("the shares do not add up to 100", abs(sum(shares) - 100) <= 1e-6)
+        ordered = [float(v) for v in table[label].tolist() if v is not None and v == v]
+        c.true("the groups are not listed largest first", ordered == sorted(ordered, reverse=True))
     return c.done()
 
 
@@ -529,6 +596,8 @@ def _describe(ds: Dataset, spec: Describe, table: pd.DataFrame) -> Verification:
 
 _CHECKS = {
     "describe": _describe,
+    "overall": _overall,
+    "share": _share,
     "group_aggregate": _group_aggregate,
     "top_n": _top_n,
     "time_trend": _time_trend,

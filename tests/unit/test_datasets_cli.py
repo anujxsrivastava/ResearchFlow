@@ -33,11 +33,12 @@ def tree(root: Path) -> set[str]:
     return {str(p.relative_to(root)) for p in root.rglob("*")}
 
 
-def test_operations_lists_the_six_operations_as_json(tmp_path: Path):
+def test_operations_lists_the_eight_operations_as_json(tmp_path: Path):
     result = invoke(tmp_path, "operations")
     assert result.exit_code == 0
     assert sorted(json.loads(result.output)) == [
-        "correlation", "describe", "group_aggregate", "time_trend", "top_n", "value_counts",
+        "correlation", "describe", "group_aggregate", "overall", "share", "time_trend", "top_n",
+        "value_counts",
     ]  # fmt: skip
 
 

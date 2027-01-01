@@ -315,8 +315,29 @@ class ValueCounts(_Spec):
     normalize: bool = False
 
 
+class Overall(_Spec):
+    """One metric over every row (no grouping): the total, average... of a column."""
+
+    op: Literal["overall"] = "overall"
+    metric: str
+
+    @field_validator("metric")
+    @classmethod
+    def _valid(cls, v: str) -> str:
+        parse_metric(v)
+        return v
+
+
+class Share(_Spec):
+    """Each group's share of the total of a measure: its sum divided by the sum over all groups."""
+
+    op: Literal["share"] = "share"
+    by: _COL
+    measure: _COL
+
+
 OperationSpec = Annotated[
-    Describe | GroupAggregate | TopN | TimeTrend | Correlation | ValueCounts,
+    Describe | GroupAggregate | TopN | TimeTrend | Correlation | ValueCounts | Overall | Share,
     Field(discriminator="op"),
 ]
 OPERATION_MODELS: dict[str, type[_Spec]] = {
@@ -326,6 +347,8 @@ OPERATION_MODELS: dict[str, type[_Spec]] = {
     "time_trend": TimeTrend,
     "correlation": Correlation,
     "value_counts": ValueCounts,
+    "overall": Overall,
+    "share": Share,
 }
 
 

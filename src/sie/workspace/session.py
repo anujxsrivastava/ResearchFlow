@@ -181,7 +181,7 @@ class Session:
         """One request. Always returns a recorded ``Step``; never raises for bad requests or data."""
         profile = self.workspace.profile
         current = self._current[0] if self._current else None
-        outcome = plan_request(text, profile, current=current)
+        outcome = plan_request(text, profile, current=current, find_value=self._columns_holding)
         request = shown(text, 300)
         wanted = (
             parse_model_request(
@@ -215,6 +215,21 @@ class Session:
             assert isinstance(outcome, Unsupported)
             step = self._record(request, "unsupported", outcome.reason)
         return step
+
+    def _columns_holding(self, value: str) -> list[str]:
+        """The text, yes/no or whole-number columns that contain ``value`` (upper/lower case ignored)."""
+        wanted = " ".join(value.split()).casefold()
+        found = []
+        for c in self.workspace.profile.column_profiles:
+            if c.type not in ("text", "boolean", "integer") or c.distinct > 5000:
+                continue
+            seen = {
+                " ".join(str(v).split()).casefold()
+                for v in self.workspace.dataset.frame[c.name].dropna().unique()
+            }
+            if wanted in seen:
+                found.append(c.name)
+        return found
 
     # -- internals ---------------------------------------------------------------------------------
     def _next_id(self) -> str:
@@ -279,6 +294,26 @@ class Session:
             analysis_id=item.planned.id,
         )  # fmt: skip
 
+    @staticmethod
+    def _answer(plan: Plan, table: Any, status: str) -> str:
+        """The interpretation, plus the asked-about value's own figure once the table is verified."""
+        if not plan.focus or status != "verified" or "share_pct" not in table.columns:
+            return plan.interpretation
+        first = table.columns[0]
+        want = " ".join(plan.focus.split()).casefold()
+        for _, row in table.iterrows():
+            if (
+                " ".join(str(row[first]).split()).casefold() == want
+                and row["share_pct"] is not None
+            ):
+                measure = plan.spec.measure
+                return (
+                    f"{row[first]}: {float(row['share_pct']):.1f}% of the total {measure} "
+                    f"({row[f'{measure}:sum']:g} of {table[f'{measure}:sum'].astype(float).sum():g}). "
+                    + plan.interpretation
+                )
+        return plan.interpretation
+
     def _run(self, request: str, plan: Plan) -> Step:
         ws = self.workspace
         shown_already = self._existing(plan.spec, plan.chart)
@@ -303,7 +338,7 @@ class Session:
         self._live.append(request)
         self._current = (plan, item)
         return self._record(
-            request, "plan", plan.interpretation, spec=plan.spec.model_dump(mode="json"),
+            request, "plan", self._answer(plan, result.table, verification.status), spec=plan.spec.model_dump(mode="json"),
             chart=plan.chart, x=plan.x, y=plan.y, title=plan.title,
             result_sha256=result.provenance.result_sha256, verification=verification.status,
             analysis_id=aid, notes=plan.notes,

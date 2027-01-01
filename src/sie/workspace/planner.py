@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
@@ -40,12 +41,16 @@ from pydantic import ValidationError
 
 from sie.datasets.models import (
     AGG_FUNCTIONS,
+    Correlation,
     GroupAggregate,
+    Overall,
     ProfileResult,
+    Share,
     TimeTrend,
     TopN,
     ValueCounts,
 )
+from sie.workspace.autoplan import ranked_numeric, summary_function
 from sie.workspace.models import ChartKind
 
 MAX_REQUEST_CHARS = 300
@@ -95,6 +100,34 @@ _RATE = re.compile(
     r"|(?P<m2>.+?)\s+(?:rate|share))\s+by\s+(?P<group>.+)$",
     re.I,
 )
+_LEAD = re.compile(
+    r"^(?:what(?:'s|\s+is|\s+was|\s+are|\s+were)|show(?:\s+me)?|give\s+me|tell\s+me|calculate|find|get)"
+    r"\s+(?:the\s+)?",
+    re.I,
+)
+_HOW_MUCH = re.compile(
+    r"^how\s+much\s+(?:is\s+(?:the\s+)?)?(?P<col>.+?)(?:\s+(?:is\s+there|in\s+total|overall|altogether))?$",
+    re.I,
+)
+_KITNA = re.compile(
+    r"^(?:kul\s+)?(?P<col>.+?)\s+(?:kitna|kitni|kitne)(?:\s+(?:hai|hua|hui|hain|tha|thi))?$", re.I
+)
+_KA = re.compile(
+    r"^(?P<col>.+?)\s+ka\s+(?P<verb>total|sum|average|avg|mean|median|minimum|maximum|ausat|kul|yog|jod)$",
+    re.I,
+)
+_KUL = re.compile(r"^kul\s+(?P<col>.+)$", re.I)
+_HINDI_VERB = {"ausat": "average", "kul": "total", "yog": "total", "jod": "total"}
+_SHARE_FROM = re.compile(
+    r"^(?:what\s+)?(?:percent(?:age)?|share|proportion|%)\s+of\s+(?:the\s+)?(?P<m>.+?)\s+"
+    r"(?:comes?\s+from|came\s+from|is\s+from|was\s+from|from|for)\s+(?P<v>.+)$",
+    re.I,
+)
+_CORRELATION = re.compile(
+    r"^(?:(?:the\s+)?(?:strongest|biggest|highest|main|top)\s+)?(?:correlations?|relationships?)"
+    r"(?:\s+between\s+(?P<cols>.+?))?(?:\s+(?:in|of)\s+(?:the\s+)?(?:data|dataset|columns|numbers))?$",
+    re.I,
+)
 _USING = re.compile(r"^(?P<unit>\S+)\s+using\s+(?P<col>.+)$", re.I)
 _BY = re.compile(r"\s+by\s+", re.I)
 _CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f  ]")
@@ -123,6 +156,9 @@ class Plan:
     notes: tuple[
         str, ...
     ] = ()  # visible rules applied (case-insensitive match, fixed verb meaning)
+    focus: str | None = (
+        None  # a group value the person asked about; its row is quoted in the answer
+    )
     kind: Literal["plan"] = "plan"
 
     def to_dict(self) -> dict[str, Any]:
@@ -209,7 +245,22 @@ def _resolve(phrase: str, names: list[str]) -> _Found:
             folded[0],
             f"matched {_quote(shown(folded[0]))} ignoring upper/lower case (you wrote {_quote(shown(wanted))})",
         )
-    return _Found(None, "", tuple(folded))
+    if folded:
+        return _Found(None, "", tuple(folded))
+    loose = [n for n in names if _loose(n) == _loose(wanted)]
+    if len(loose) == 1:
+        return _Found(
+            loose[0],
+            f"matched {_quote(shown(loose[0]))} ignoring spaces, underscores and upper/lower case "
+            f"(you wrote {_quote(shown(wanted))})",
+        )
+    return _Found(None, "", tuple(loose))
+
+
+def _loose(name: str) -> str:
+    """A name with case, plain spaces, underscores and hyphens ignored ("Unit Price" = unit_price). Any
+    other character, invisible ones included, must match, so a look-alike name is never a match."""
+    return "".join(ch for ch in name.casefold() if ch not in " _-")
 
 
 def _unknown(phrase: str, names: list[str], what: str) -> Unsupported:
@@ -351,6 +402,8 @@ def _aggregate(verb: str, rest: str, profile: ProfileResult, *, trend: bool = Fa
         bad = _metric_problem(metric.name, types, function)
         if bad:
             return bad
+        if not trend:
+            return _overall_plan(metric, function, verb.lower(), types)
         dates = [n for n in names if types[n] in DATE_TYPES]
         mq = _quote(shown(metric.name))
         if len(dates) > 1:  # name the date column in every option so none asks again
@@ -630,17 +683,27 @@ def normalise(text: object) -> str | Unsupported:
 
 
 HELP = (
-    "Supported requests: 'Compare <measure> by <column>', 'Sum|Average|Median|Minimum|Maximum <measure> by "
-    "<column>', 'Trend of <measure> by day|month|quarter|year [using <date column>]', 'Top <N> <column> by <measure>', 'Count by <column>', 'Rate of <0/1 column> by <column>', and "
-    "'Show as bar|line|table chart'. Group by up to three columns with 'by region and product' (shown as a table). Joins are not supported yet."
+    "Supported requests: 'Compare <measure> by <column>', 'Sum|Average|Median|Minimum|Maximum <measure> "
+    "[by <column>]', 'Trend of <measure> by month [using <date column>]', 'Top <N> <column> by "
+    "<measure>', 'Count by <column>', 'Rate of <0/1 column> by <column>', 'Percentage of <measure> by "
+    "<column>', 'Strongest correlations', 'Show as bar|line|table chart'. Up to three group columns: "
+    "'by region and product'. Joins are not supported yet."
 )
 
 
-def plan_request(text: object, profile: ProfileResult, *, current: Plan | None = None) -> Outcome:
+def plan_request(
+    text: object,
+    profile: ProfileResult,
+    *,
+    current: Plan | None = None,
+    find_value: Callable[[str], list[str]] | None = None,
+) -> Outcome:
     """Turn one request into a ``Plan`` / ``ChartChange`` / ``NeedsClarification`` / ``Unsupported``.
 
     ``current`` is the analysis a chart change would apply to (the last plan of the session); ``None``
-    means there is nothing to re-draw yet. Pure function of its arguments: no clock, no I/O."""
+    means there is nothing to re-draw yet. ``find_value`` (optional) lists the columns that hold a given
+    text value, for 'what percentage of revenue comes from Pen'. Pure function of its arguments: no clock,
+    no I/O of its own."""
     clean = normalise(text)
     if isinstance(clean, Unsupported):
         return clean
@@ -649,6 +712,21 @@ def plan_request(text: object, profile: ProfileResult, *, current: Plan | None =
     chart = _CHART.match(clean)
     if chart:
         return _chart_change(chart["kind"].lower(), current)
+    asked = clean
+    clean = _LEAD.sub("", clean, count=1).strip() or clean
+    if m := _CORRELATION.match(clean):
+        return _correlations(m["cols"], profile)
+    if m := _SHARE_FROM.match(clean):
+        return _share_from(m["m"], m["v"], profile, find_value)
+    if m := _HOW_MUCH.match(clean):
+        return _overall_of(None, m["col"], profile, "how much")
+    if m := _KITNA.match(clean):
+        return _overall_of(None, m["col"], profile, "kitna")
+    if m := _KA.match(clean):
+        verb = m["verb"].lower()
+        return _overall_of(_HINDI_VERB.get(verb, verb), m["col"], profile, f"ka {verb}")
+    if (m := _KUL.match(clean)) and not _BY.search(clean):
+        return _overall_of("total", m["col"], profile, "kul")
     if m := _TREND.match(clean):
         return _aggregate("trend", m["rest"], profile, trend=True)
     if m := _TOP.match(clean):
@@ -656,7 +734,10 @@ def plan_request(text: object, profile: ProfileResult, *, current: Plan | None =
     if m := _COUNT.match(clean):
         return _count(m["col"], profile)
     if m := _RATE.match(clean):
-        return _rate(m["m1"] or m["m2"], m["group"], profile)
+        says_share = bool(re.match(r"(?:percent|percentage|share|proportion)\b", clean, re.I)) or (
+            bool(m["m2"]) and clean.lower().split(" by ")[0].endswith(" share")
+        )
+        return _rate(m["m1"] or m["m2"], m["group"], profile, share_ok=says_share)
     if m := _AGG.match(clean):
         return _aggregate(m["verb"], m["rest"], profile)
     if re.search(r"\boutliers?\b|\bunusual\b|\bextreme\b", clean, re.I):
@@ -671,7 +752,177 @@ def plan_request(text: object, profile: ProfileResult, *, current: Plan | None =
             "compare it by another column, for example 'Average amount by region and product', or "
             "sort and filter rows in the Data tab. Findings use words like 'association', never 'cause'."
         )
-    return Unsupported(f"I could not read {_quote(shown(clean))} as a request. " + HELP)
+    return Unsupported(f"I could not read {_quote(shown(asked))} as a request. " + HELP)
+
+
+def _overall_plan(metric: _Found, function: str, said: str, types: dict[str, str]) -> Outcome:
+    assert metric.name is not None
+    bad = _metric_problem(metric.name, types, function)
+    if bad:
+        return bad
+    label = f"{metric.name}:{function}"
+    spec = _build(Overall, metric=label)
+    if isinstance(spec, Unsupported):
+        return spec
+    word = FUNCTION_WORDS[function]
+    notes = [f"'{said}' is read as the {word} over every row (no grouping)"]
+    if metric.rule:
+        notes.append(metric.rule)
+    return Plan(
+        spec, "table", None, None, f"{word.capitalize()} of {shown(metric.name)}",
+        f"The {word} of {_quote(shown(metric.name))} over every row. Add 'by <column>' to split it.",
+        tuple(notes),
+    )  # fmt: skip
+
+
+def _overall_of(verb: str | None, col_phrase: str, profile: ProfileResult, said: str) -> Outcome:
+    """A figure for the whole column: 'What is the total revenue', 'how much revenue', 'revenue kitna hai'.
+    With no verb the sum is used, or the average for a name like a unit price or an age."""
+    types = _types(profile)
+    names = list(types)
+    col = _resolve(col_phrase, names)
+    if col.name is None and len(col.candidates) > 1:
+        return _clarify_columns(
+            _quote(shown(_strip_quotes(col_phrase))), col.candidates,
+            lambda c: f"{(verb or 'total').capitalize()} {_quote(shown(c))}",
+        )  # fmt: skip
+    if col.name is None:
+        return _unknown(col_phrase, names, "the measure")
+    function = VERBS[verb] if verb else summary_function(col.name)
+    return _overall_plan(col, function, said, types)
+
+
+def _correlations(cols_phrase: str | None, profile: ProfileResult) -> Outcome:
+    """'What are the strongest correlations': every pair among the numeric columns (not identifiers)."""
+    types = _types(profile)
+    names = list(types)
+    if cols_phrase:
+        parts = [p for p in re.split(r"\s*(?:,|\band\b)\s*", cols_phrase.strip(), flags=re.I) if p]
+        chosen: list[str] = []
+        for phrase in parts:
+            found = _resolve(phrase, names)
+            if found.name is None and len(found.candidates) > 1:
+                return _clarify_columns(
+                    _quote(shown(_strip_quotes(phrase))), found.candidates,
+                    lambda c, others=tuple(x for x in parts if x != phrase): (
+                        f"Correlation between {_quote(shown(c))} and "
+                        + ", ".join(_quote(shown(x)) for x in others)
+                    ),
+                )  # fmt: skip
+            if found.name is None:
+                return _unknown(phrase, names, "a correlation column")
+            if types[found.name] not in NUMERIC_TYPES:
+                return Unsupported(
+                    f"Column {_quote(shown(found.name))} is read as {types[found.name]}; a correlation "
+                    "needs numbers.",
+                    tuple(names),
+                )
+            if found.name not in chosen:
+                chosen.append(found.name)
+        numbers, capped = chosen, False
+    else:
+        every = ranked_numeric(profile)
+        numbers, capped = every[:8], len(every) > 8
+    if len(numbers) < 2:
+        return Unsupported(
+            "A correlation needs at least two numeric columns (identifiers are left out). Numeric "
+            "columns found: " + (", ".join(_quote(shown(n)) for n in numbers) or "none"),
+            tuple(names),
+        )
+    spec = _build(Correlation, columns=numbers)
+    if isinstance(spec, Unsupported):
+        return spec
+    notes = [
+        "Pearson correlation of every pair; it shows how two columns move together, not that one "
+        "causes the other"
+    ]
+    if capped:
+        notes.append(
+            "only the first 8 numeric columns (money names first) are used; name columns to choose"
+        )
+    return Plan(
+        spec, "heatmap", None, None, "Correlation between numeric columns",
+        "How strongly each pair of numeric columns moves together (-1 to 1; the strongest are "
+        "farthest from 0).", tuple(notes),
+    )  # fmt: skip
+
+
+def _share_from(
+    measure_phrase: str,
+    value_phrase: str,
+    profile: ProfileResult,
+    find_value: Callable[[str], list[str]] | None,
+) -> Outcome:
+    """'What percentage of revenue comes from Pen': the column that holds the value Pen is found in the
+    data; the answer is each value's share of the total, with Pen's in it."""
+    types = _types(profile)
+    names = list(types)
+    value = _strip_quotes(value_phrase).strip()
+    if _resolve(value, names).name is not None:  # "share of revenue from region" names a column
+        return _share_by(measure_phrase, value, profile)
+    holders = find_value(value) if find_value else []
+    if not holders:
+        return Unsupported(
+            f"No text, yes/no or whole-number column holds the value {_quote(shown(value))}. Say "
+            f"'Percentage of {shown(_strip_quotes(measure_phrase))} by <column>' to see every value.",
+            tuple(names),
+        )
+    if len(holders) > 1:
+        return NeedsClarification(
+            f"{_quote(shown(value))} appears in more than one column. Which one?",
+            tuple(
+                f"Percentage of {shown(_strip_quotes(measure_phrase))} by {_quote(shown(h))}"
+                for h in holders[:4]
+            ),
+        )
+    outcome = _share_by(measure_phrase, holders[0], profile)
+    if isinstance(outcome, Plan):
+        return Plan(
+            outcome.spec, outcome.chart, outcome.x, outcome.y, outcome.title,
+            outcome.interpretation,
+            (f"{_quote(shown(value))} was found in column {_quote(shown(holders[0]))}", *outcome.notes),
+            focus=value,
+        )  # fmt: skip
+    return outcome
+
+
+def _share_by(measure_phrase: str, group_phrase: str, profile: ProfileResult) -> Outcome:
+    """Each group's share of the total of a measure."""
+    types = _types(profile)
+    names = list(types)
+    metric = _resolve(measure_phrase, names)
+    if metric.name is None and len(metric.candidates) > 1:
+        return _clarify_columns(
+            _quote(shown(_strip_quotes(measure_phrase))), metric.candidates,
+            lambda c: f"Percentage of {_quote(shown(c))} by {_quote(shown(_strip_quotes(group_phrase)))}",
+        )  # fmt: skip
+    if metric.name is None:
+        return _unknown(measure_phrase, names, "the measure")
+    bad = _metric_problem(metric.name, types, "sum")
+    if bad:
+        return bad
+    group = _resolve(group_phrase, names)
+    if group.name is None and len(group.candidates) > 1:
+        return _clarify_columns(
+            _quote(shown(_strip_quotes(group_phrase))), group.candidates,
+            lambda c: f"Percentage of {_quote(shown(metric.name or ''))} by {_quote(shown(c))}",
+        )  # fmt: skip
+    if group.name is None:
+        return _unknown(group_phrase, names, "the grouping")
+    bad = _group_problem(group.name, types)
+    if bad:
+        return bad
+    spec = _build(Share, by=group.name, measure=metric.name)
+    if isinstance(spec, Unsupported):
+        return spec
+    notes = ["'percentage' is read as each value's sum divided by the sum over all values"]
+    notes += [r for r in (metric.rule, group.rule) if r]
+    return Plan(
+        spec, "bar", group.name, "share_pct",
+        f"Share of {shown(metric.name)} by {shown(group.name)} (%)",
+        f"Each {_quote(shown(group.name))} value's percentage of the total {_quote(shown(metric.name))}, "
+        "largest first.", tuple(notes),
+    )  # fmt: skip
 
 
 def _count(col_phrase: str, profile: ProfileResult) -> Outcome:
@@ -702,7 +953,9 @@ def _count(col_phrase: str, profile: ProfileResult) -> Outcome:
     )  # fmt: skip
 
 
-def _rate(measure_phrase: str, group_phrase: str, profile: ProfileResult) -> Outcome:
+def _rate(
+    measure_phrase: str, group_phrase: str, profile: ProfileResult, *, share_ok: bool = False
+) -> Outcome:
     """'Rate of <0/1 column> by <column>': the average of a 0/1 column is the share of ones."""
     types = _types(profile)
     names = list(types)
@@ -720,6 +973,14 @@ def _rate(measure_phrase: str, group_phrase: str, profile: ProfileResult) -> Out
         )
     profile_by = {c.name: c for c in profile.column_profiles}
     p = profile_by[metric.name]
+    if (
+        share_ok
+        and types[metric.name] in NUMERIC_TYPES
+        and not (p.distinct == 2 and p.min == "0" and p.max == "1")
+    ):
+        return _share_by(
+            measure_phrase, group_phrase, profile
+        )  # money or a count: share of the total
     if types[metric.name] not in NUMERIC_TYPES or p.distinct != 2 or p.min != "0" or p.max != "1":
         return Unsupported(
             f"{_quote(shown(metric.name))} is not a 0/1 column, so a rate cannot be read from it. "

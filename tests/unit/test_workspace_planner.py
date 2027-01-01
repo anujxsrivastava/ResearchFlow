@@ -154,12 +154,10 @@ def test_text_measure_and_date_group_are_refused_with_the_reason():
     assert isinstance(ask("Top 3 sold_on by revenue"), Unsupported)
 
 
-def test_no_group_asks_instead_of_guessing():
+def test_no_group_answers_with_the_figure_for_every_row():
     out = ask("Sum revenue")
-    assert_options_are_strict_plans(
-        out, P, lambda p: (p.spec.op, p.spec.by, p.spec.metrics), 
-        [("group_aggregate", ["region"], ["revenue:sum"]), ("group_aggregate", ["product"], ["revenue:sum"])],
-    )  # fmt: skip
+    assert isinstance(out, Plan) and out.spec.op == "overall" and out.spec.metric == "revenue:sum"
+    assert out.chart == "table" and "no grouping" in " ".join(out.notes)
 
 
 def test_top_without_n_asks():
@@ -388,12 +386,7 @@ def test_planner_source_never_evaluates_text():
 def test_no_group_options_keep_the_users_measure_or_refuse():
     # the options must be about the measure the user named, never another column
     out = ask("Average units")
-    assert_options_are_strict_plans(
-        out,
-        P,
-        lambda p: (p.spec.by, p.spec.metrics),
-        [(["region"], ["units:mean"]), (["product"], ["units:mean"])],
-    )
+    assert isinstance(out, Plan) and out.spec.metric == "units:mean"
     out = ask("Trend of revenue")
     assert_options_are_strict_plans(
         out, P, lambda p: (p.spec.date_column, p.spec.freq, p.spec.metric),
@@ -421,18 +414,11 @@ def test_no_group_trend_options_for_every_date_layout():
     assert isinstance(out, Unsupported) and "date column" in out.reason
 
 
-def test_no_group_without_any_group_column():
-    # only numbers: nothing to group by -> a clear refusal, never an empty clarification
-    out = ask("Sum amount", prof(b"amount,other\n1.5,2.5\n2.5,3.5\n", "n.csv"))
-    assert isinstance(out, Unsupported) and "no column to group by" in out.reason
-    # only a measure and a date: the offered groupings are time units
-    pr = prof(b"d,amount\n2025-01-01,1\n2025-02-01,2\n", "d.csv")
-    assert_options_are_strict_plans(
-        ask("Sum amount", pr), pr, lambda p: (p.spec.op, p.spec.date_column, p.spec.freq),
-        [("time_trend", "d", "day"), ("time_trend", "d", "month")],
-    )  # fmt: skip
-    # a measure is never offered as its own group
-    pr = prof(b"id,amount\n1,5\n2,6\n", "i.csv")
-    out = ask("Sum amount", pr)
-    assert isinstance(out, NeedsClarification) and out.options == ('Sum "amount" by "id"',)
-    assert isinstance(ask(out.options[0], pr), Plan)
+def test_a_total_needs_no_group_column():
+    for data, name in (
+        (b"amount,other\n1.5,2.5\n2.5,3.5\n", "n.csv"),
+        (b"d,amount\n2025-01-01,1\n2025-02-01,2\n", "d.csv"),
+        (b"id,amount\n1,5\n2,6\n", "i.csv"),
+    ):
+        out = ask("Sum amount", prof(data, name))
+        assert isinstance(out, Plan) and out.spec.op == "overall", name
