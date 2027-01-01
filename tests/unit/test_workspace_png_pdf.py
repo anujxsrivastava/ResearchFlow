@@ -156,7 +156,7 @@ def shown(texts: list[str]) -> str:
 
 def test_pdf_is_a_well_formed_file_with_every_verified_result():
     s = start_session(CSV, "sales.csv")
-    s.ask("Compare revenue by region")
+    s.ask("Median revenue by region")
     data = build_pdf(s)
     texts, pages = parse_pdf(data)
     text = shown(texts)
@@ -177,10 +177,10 @@ def test_pdf_leaves_out_what_failed_its_check_and_says_so(monkeypatch):
         lambda ds, spec, table: Verification("unverified", 1, ["forced"]),
     )
     s = start_session(CSV, "sales.csv")
-    s.ask("Compare revenue by region")
+    s.ask("Median revenue by region")
     text = shown(parse_pdf(build_pdf(s))[0])
     assert "Not included (failed verification" in text
-    asked = next(i for i in s.items if i.planned.title.startswith("Sum of revenue"))
+    asked = next(i for i in s.items if i.planned.title.startswith("Median of revenue"))
     assert not asked.exportable
     before, after = text.split("Not included (failed verification")
     assert asked.planned.title in after and asked.planned.title not in before
@@ -188,8 +188,8 @@ def test_pdf_leaves_out_what_failed_its_check_and_says_so(monkeypatch):
 
 def test_pdf_table_numbers_match_the_computed_table():
     s = start_session(CSV, "sales.csv")
-    s.ask("Compare revenue by region")
-    item = next(i for i in s.items if i.planned.title.startswith("Sum of revenue"))
+    s.ask("Median revenue by region")
+    item = next(i for i in s.items if i.planned.title.startswith("Median of revenue"))
     text = shown(parse_pdf(build_pdf(s))[0])
     for value in item.result.table.iloc[:, -1].tolist():
         assert display_number(value) in text
