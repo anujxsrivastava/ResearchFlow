@@ -24,13 +24,16 @@ header.top{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--b
 nav{display:flex;gap:2px;overflow-x:auto;flex:0 1 auto;min-width:0;scrollbar-width:none}.barrow>.grow{flex:1 1 0}nav::-webkit-scrollbar{display:none}
 nav button{border:1px solid transparent;background:none;color:var(--mut);border-radius:10px;padding:6px 12px;font:inherit;font-weight:500;font-size:14px;white-space:nowrap;cursor:pointer}
 nav button:hover{color:var(--fg)}nav button[aria-selected=true]{background:var(--soft);border-color:var(--brand);color:var(--brand)}
-@media (max-width:760px){.barrow{flex-wrap:wrap;gap:0 10px;padding-top:6px;padding-bottom:6px}.brand{flex:1}nav{order:3;flex:0 0 100%;padding:2px 0 4px}}
+@media (max-width:760px){.barrow{flex-wrap:wrap;gap:0 10px;padding-top:6px;padding-bottom:6px}.brand{flex:1}nav{order:3;flex:0 0 100%;padding:2px 0 4px;-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}}
 button,.btn,select,input[type=text]{font:inherit;font-size:14px;border-radius:10px;border:1px solid var(--line);padding:7px 12px;background:var(--card);color:var(--fg)}
 button,.btn{cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px;font-weight:600;transition:background-color .15s,filter .15s}
 button.primary,.btn.primary{background:var(--brand);color:var(--brand-fg);border-color:var(--brand)}
 button:hover,.btn:hover{filter:brightness(.96)}
 button.quiet{border-color:transparent;background:none;color:var(--mut);font-weight:500;padding:4px 8px}
-button.theme{padding:5px 10px;font-weight:500}
+button.theme{padding:4px 9px;font-weight:500;font-size:17px;line-height:1.2}
+.badge{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center;margin:14px 0 10px;padding:7px 14px;background:var(--card);border:1px solid var(--line);border-radius:999px;font-size:13px;color:var(--mut)}.badge b{color:var(--fg);font-weight:650}.badge .ok{color:var(--ok);font-weight:650}
+.readas{margin:0 0 8px;font-size:13px}
+section>.row>.hint{font-size:13px;color:var(--mut)}
 input[type=text]{width:100%}input.narrow{width:14rem}
 .row{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}.grow{flex:1 1 16rem}
 .card,.an,.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--sh);min-width:0}
@@ -42,10 +45,6 @@ input[type=text]{width:100%}input.narrow{width:14rem}
 .samples{display:grid;grid-template-columns:repeat(auto-fit,minmax(15rem,1fr));gap:12px;margin:14px 0 8px}
 .sample{text-align:left;display:block;padding:14px 16px;border-radius:14px}
 .sample b{display:block;font-size:15px}.sample span{display:block;font-weight:400;color:var(--mut);font-size:13px;margin-top:2px}
-.strip{display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--sh);margin:16px 0 12px;overflow:hidden}
-.strip>div{padding:10px 16px;border-left:1px solid var(--line);min-width:0}.strip>div:first-child{border-left:0}
-.strip b{display:block;font-size:22px;line-height:1.2;font-weight:800;font-variant-numeric:tabular-nums}.strip span{font-size:13px;color:var(--mut)}
-@media (max-width:640px){.strip{grid-template-columns:repeat(2,1fr)}.strip>div:nth-child(3){border-left:0}.strip>div:nth-child(n+3){border-top:1px solid var(--line)}}
 .askbar{position:sticky;top:57px;z-index:20;background:var(--bg);padding:6px 0 4px}
 @media (max-width:760px){.askbar{top:96px}}
 .askbar form{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:8px;box-shadow:var(--sh)}
@@ -57,7 +56,7 @@ input[type=text]{width:100%}input.narrow{width:14rem}
 button.gbtn{display:flex;flex-direction:column;justify-content:flex-start;align-items:flex-start;text-align:left;padding:14px 16px;border-radius:14px;border:1px solid var(--line);background:var(--card);box-shadow:var(--sh);transition:border-color .15s,transform .15s}
 button.gbtn:hover{border-color:var(--brand);filter:none;transform:translateY(-1px)}button.gbtn b{display:block;font-size:16px}button.gbtn span{display:block}
 button.gbtn span{display:block;font-weight:400;color:var(--mut);font-size:13px;margin-top:3px}
-details.help{margin:-2px 0 8px;font-size:13px;color:var(--mut)}details.help summary{cursor:pointer;display:inline-block}details.help p{margin:4px 0 0;max-width:60rem}
+details.help{margin:-2px 0 8px;font-size:13px;color:var(--mut)}details.help summary{cursor:pointer;display:inline-flex;align-items:center;gap:6px;color:var(--brand);list-style:none}details.help summary::-webkit-details-marker{display:none}details.help summary::before{content:"\24D8";font-size:15px}details.help[open] summary{text-decoration:underline}details.help p{margin:4px 0 0;max-width:60rem}
 .chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}button.chip{border-radius:999px;padding:4px 12px;font-weight:500;font-size:13px;background:var(--soft);border-color:var(--brand);color:var(--brand)}
 .chart{position:relative}.chartbar{margin:2px 0 6px}
 button.seg{padding:3px 10px;font-weight:500;font-size:13px}button.seg[aria-pressed=true]{background:var(--soft);border-color:var(--brand);color:var(--brand)}
@@ -110,7 +109,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
   </nav>
   <span class="grow"></span>
   <button id="del" type="button" class="quiet" hidden>Remove my data</button>
-  <button id="theme" type="button" class="theme" aria-label="Switch between light and dark">Theme</button>
+  <button id="theme" type="button" class="theme" aria-label="Switch between light and dark" title="Switch between light and dark">&#9790;</button>
 </div></header>
 <div class="wrap"><div id="msg" role="status" aria-live="polite"></div></div>
 
@@ -123,8 +122,8 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
 </div>
 
 <main id="work" class="wrap" hidden>
-  <div class="strip" id="strip"></div>
-  <p id="srcinfo" class="mut sm" aria-live="polite">No file loaded.</p>
+  <p id="srcinfo" class="badge" aria-live="polite">No file loaded.</p>
+  <p id="readas" class="readas mut" hidden></p>
   <div id="sample" class="msg ask" hidden></div>
   <div class="askbar">
     <form id="askform" class="row" autocomplete="off">
@@ -145,14 +144,14 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
       </div>
       <p class="mut sm">Or type a question in the bar above, for example "Count by region". Nothing is ever changed without your approval.</p>
     </div>
+    <h2>Charts and tables from your data</h2>
+    <div id="starter" class="grid"></div>
     <div class="panel" id="figs" tabindex="-1"><h2>Key figures</h2>
       <details class="help"><summary>What is this?</summary><p>The main numbers about your file at a glance: how many rows and columns, how much is empty, and simple averages.</p></details>
       <div id="cards" class="cards"></div></div>
     <div class="panel"><h2>Findings and data quality</h2>
       <details class="help"><summary>What is this?</summary><p>Things the tool noticed that change how much you can trust a result, such as many empty cells or a column that mixes numbers and words. Warnings are in colour.</p></details>
       <ul id="findings" class="flat"></ul></div>
-    <h2>Charts and tables from your data</h2>
-    <div id="starter" class="grid"></div>
   </section>
 
   <section id="p-data" role="tabpanel" aria-labelledby="t-data" hidden>
@@ -236,9 +235,8 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
   </section>
 
   <section id="p-explore" role="tabpanel" aria-labelledby="t-explore" hidden>
-    <div class="row"><h2 class="grow">Your results</h2><button id="clearres" type="button" hidden>Clear all results</button></div>
+    <div class="row"><h2 class="grow">Your results</h2><span class="hint">Newest first.</span><button id="clearres" type="button" hidden>Clear all results</button></div>
     <details class="help"><summary>What is this?</summary><p>Ask a question about your data in plain words using the bar at the top. The answer is a chart and a table, and every number is checked a second way before it is shown.</p></details>
-    <p class="mut sm">Newest first.</p>
     <details class="help"><summary>What can I ask?</summary><p>Supported: Compare / Sum / Average / Median / Minimum / Maximum &lt;measure&gt; by &lt;column&gt;; Trend of &lt;measure&gt; by day, month, quarter or year; Top &lt;N&gt; &lt;column&gt; by &lt;measure&gt;; Count by &lt;column&gt;; Rate of &lt;0/1 column&gt; by &lt;column&gt;; Show as bar, line or table; only / exclude filters. "Compare" means the sum. Joins are not supported.</p></details>
     <div id="none" class="msg" hidden>Nothing asked yet. Type a request in the bar above<span id="nonetry">, or try:</span><div id="nonechips"></div></div>
     <div id="analyses" class="grid"></div>
@@ -312,9 +310,11 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
   }
   function applyTheme(t) {
     if (t) document.documentElement.setAttribute("data-theme", t); else document.documentElement.removeAttribute("data-theme");
+    $("theme").textContent = isDark() ? "\u2600" : "\u263E";
     if (last) renderAll(last);
   }
   try { var saved = localStorage.getItem("ws-theme"); if (saved === "dark" || saved === "light") document.documentElement.setAttribute("data-theme", saved); } catch (e) { /* no storage: follow the system */ }
+  $("theme").textContent = isDark() ? "\u2600" : "\u263E";
   $("theme").addEventListener("click", function () {
     var next = isDark() ? "light" : "dark";
     try { localStorage.setItem("ws-theme", next); } catch (e) { /* not kept */ }
@@ -776,20 +776,23 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
     return box;
   }
 
-  function stat(label, value) { return el("div", {}, [el("b", { text: String(value) }), el("span", { text: label })]); }
+  var numLocale = (navigator.languages && navigator.languages[0]) || undefined;
+  function numFmt(n) { try { return Number(n).toLocaleString(numLocale); } catch (e) { return String(n); } }
 
   function renderAll(state) {
     last = state;
     dataSync(state);
     $("start").hidden = true; $("work").hidden = false; $("tabs").hidden = false; $("del").hidden = false;
     var sb = $("sample"); sb.hidden = !state.sample; sb.textContent = state.sample ? state.sample.text : "";
-    $("srcinfo").textContent = state.source.name + " - " + state.source.rows + " rows, " + state.source.columns + " columns" + (state.source.read_as && state.source.read_as.length ? ". Read automatically as: " + state.source.read_as.join("; ") + "." : "");
     var verified = state.analyses.filter(function (a) { return a.exportable; }).length;
-    var strip = $("strip"); clear(strip);
-    strip.appendChild(stat("rows in the working copy", state.cleaning.rows_now));
-    strip.appendChild(stat("columns", state.source.columns));
-    strip.appendChild(stat("cleaning steps applied", state.cleaning.applied.length));
-    strip.appendChild(stat("results independently checked", verified + " of " + state.analyses.length));
+    var si = $("srcinfo"); clear(si);
+    si.appendChild(el("b", { text: state.source.name }));
+    si.appendChild(el("span", { text: numFmt(state.cleaning.rows_now) + " rows" + (state.cleaning.rows_now !== state.source.rows ? " (file: " + numFmt(state.source.rows) + ")" : "") }));
+    si.appendChild(el("span", { text: numFmt(state.source.columns) + " columns" }));
+    if (state.cleaning.applied.length) si.appendChild(el("span", { text: state.cleaning.applied.length + " cleaning step" + (state.cleaning.applied.length === 1 ? "" : "s") }));
+    si.appendChild(el("span", { "class": verified === state.analyses.length && verified ? "ok" : "", text: verified + " of " + state.analyses.length + " results checked" }));
+    var ra = $("readas"), rd = state.source.read_as && state.source.read_as.length ? "Read automatically as: " + state.source.read_as.join("; ") + "." : "";
+    ra.textContent = rd; ra.hidden = !rd;
     var cards = $("cards"); clear(cards);
     state.cards.forEach(function (c) {
       cards.appendChild(el("div", { "class": "card" }, [el("div", { "class": "mut sm", text: c.label }), el("div", { "class": "v", text: c.value }), el("div", { "class": "mut sm", text: c.detail })]));
@@ -1144,7 +1147,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
       else if (r.status === 422) why += " Check that it is a plain CSV (comma-separated text) with a header row.";
       say("error", why); return;
     }
-    say("ok", "Loaded."); $("answer").textContent = ""; skipped = {}; renderAll(r.json); showTab("overview");
+    say("", ""); $("answer").textContent = ""; skipped = {}; renderAll(r.json); showTab("overview");
   }
   function upload(f) {
     if (!f) return;
