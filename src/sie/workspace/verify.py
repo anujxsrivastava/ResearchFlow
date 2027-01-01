@@ -19,6 +19,7 @@ import math
 import re
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from sie.datasets.models import (
@@ -421,22 +422,108 @@ def _correlation(ds: Dataset, spec: Correlation, table: pd.DataFrame) -> Verific
     return c.done()
 
 
+_DESCRIBE_COLUMNS = (
+    "column", "type", "count", "nulls", "distinct", "min", "max", "mean", "median",
+    "std", "p25", "p75", "min_length", "max_length", "mean_length",
+)  # fmt: skip
+_NUMBER_ONLY = ("mean", "median", "std", "p25", "p75")
+_TEXT_ONLY = ("min_length", "max_length", "mean_length")
+
+
+def _is_null(value: Any) -> bool:
+    return value is None or (isinstance(value, float) and math.isnan(value))
+
+
 def _describe(ds: Dataset, spec: Describe, table: pd.DataFrame) -> Verification:
+    """Every figure of every row is recomputed, and the rows themselves must be the right ones."""
     c = _Check()
     na = tuple(ds.options.na_values)
+    everything = [str(x) for x in ds.frame.columns]
+    asked = set(spec.columns) if spec.columns is not None else set(everything)
+    want_names = [n for n in everything if n in asked]
+    c.true(
+        f"the summary has the columns {list(table.columns)}, expected {list(_DESCRIBE_COLUMNS)}",
+        list(table.columns) == list(_DESCRIBE_COLUMNS),
+    )
+    if list(table.columns) != list(_DESCRIBE_COLUMNS):
+        return c.done()
+    got_names = [str(x) for x in table["column"].tolist()]
+    c.true(
+        f"the summary lists the columns {got_names}, expected {want_names}", got_names == want_names
+    )
     for _, row in table.iterrows():
         name = row["column"]
-        cleaned = _clean(ds.frame[name], na)
-        present = int(cleaned.notna().sum())
+        if name not in everything:
+            continue
+        series = ds.frame[name]
+        cleaned = _clean(series, na)
+        present_values = [v for v in cleaned.tolist() if v is not None]
+        present = len(present_values)
         c.eq(f"count of {name}", row["count"], present)
         c.eq(f"nulls of {name}", row["nulls"], len(cleaned) - present)
-        if row["type"] in ("integer", "decimal"):
-            nums = _numbers(ds.frame[name], na).dropna()
-            if len(nums):
-                c.eq(f"mean of {name}", row["mean"], nums.mean())
-                c.eq(f"median of {name}", row["median"], nums.median())
-                c.eq(f"min of {name}", row["min"], nums.min())
-                c.eq(f"max of {name}", row["max"], nums.max())
+        kind = row["type"]
+        plain = not pd.api.types.is_bool_dtype(series.dtype) and not (
+            pd.api.types.is_datetime64_any_dtype(series.dtype)
+        )
+        try:
+            nums = _numbers(series, na).dropna() if plain and present else None
+        except NotVerifiable:
+            nums = None
+        c.true(
+            f"type of {name}: result {kind!r}, but the values are "
+            + ("numbers" if nums is not None else "not all numbers"),
+            (kind in ("integer", "decimal")) == (nums is not None),
+        )
+        if nums is not None and kind in ("integer", "decimal"):
+            if kind == "integer":
+                c.true(f"{name} is called integer but has fractions", bool((nums % 1 == 0).all()))
+            c.eq(f"distinct of {name}", row["distinct"], int(nums.nunique()))
+            c.eq(f"mean of {name}", row["mean"], nums.mean())
+            c.eq(f"median of {name}", row["median"], nums.median())
+            c.eq(f"min of {name}", row["min"], nums.min())
+            c.eq(f"max of {name}", row["max"], nums.max())
+            c.eq(f"std of {name}", row["std"], nums.std(ddof=1) if len(nums) > 1 else None)
+            for label, q in (("p25", 25), ("p75", 75)):
+                c.eq(
+                    f"{label} of {name}", row[label], float(np.percentile(nums.to_numpy(float), q))
+                )
+        else:
+            for label in _NUMBER_ONLY:
+                c.true(
+                    f"{label} of {name} should be empty, got {row[label]!r}", _is_null(row[label])
+                )
+            if kind in ("date", "datetime") and present:
+                try:
+                    stamps = _dates(series, na).dropna()
+                except NotVerifiable:
+                    stamps = None
+                if stamps is not None and len(stamps):
+                    c.eq(f"distinct of {name}", row["distinct"], int(stamps.nunique()))
+                    shown = (
+                        (lambda t: t.date().isoformat())
+                        if kind == "date"
+                        else (lambda t: t.isoformat())
+                    )
+                    c.eq(f"min of {name}", row["min"], shown(stamps.min()))
+                    c.eq(f"max of {name}", row["max"], shown(stamps.max()))
+            elif kind == "text":
+                texts = [str(v) for v in present_values]
+                c.eq(f"distinct of {name}", row["distinct"], len(set(texts)) if texts else 0)
+                c.eq(f"min of {name}", row["min"], min(texts) if texts else None)
+                c.eq(f"max of {name}", row["max"], max(texts) if texts else None)
+            elif kind == "boolean":
+                flags = {str(v).strip().lower() for v in present_values}
+                c.eq(f"distinct of {name}", row["distinct"], len(flags))
+        if kind == "text" and present_values:
+            lengths = [len(str(v)) for v in present_values]
+            c.eq(f"min_length of {name}", row["min_length"], min(lengths))
+            c.eq(f"max_length of {name}", row["max_length"], max(lengths))
+            c.eq(f"mean_length of {name}", row["mean_length"], sum(lengths) / len(lengths))
+        else:
+            for label in _TEXT_ONLY:
+                c.true(
+                    f"{label} of {name} should be empty, got {row[label]!r}", _is_null(row[label])
+                )
     return c.done()
 
 
