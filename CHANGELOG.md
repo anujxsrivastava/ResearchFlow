@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased — column roles: money is not an id, a code is not a quantity (2027-01-01)
+Found by an outside review and reproduced on this code; each one is fixed and tested.
+- **A revenue/salary/price/quantity column whose whole numbers are all different is no longer taken for an identifier** (before, a 12-row sales file got no revenue analysis at all). It stays an identifier when its name says so (id, key, code, number, no...) or its values are a gap-free run 1..n (a row counter). Heuristic on the name only.
+- **"quantity repeats sku" is gone.** Text such as `001` is no longer equal to the number 1, and a column named like a code (now also sku, barcode, isbn) is never reported as a copy of a column that is not.
+- **Mixed currency signs** (for example `$10` and `€10` in one column): the number-conversion suggestion now names the signs, says nothing is converted between currencies, is "(your call)" and stays out of "Apply all"; the cleaning log repeats the warning if it was applied.
+- **Averages where a sum makes no sense:** the starter chart and trend use the average for columns named like a unit price, rate, ratio, margin, percent, age, score, rating, temperature or discount (unless the name also says total/revenue/amount/sales/cost/profit/spend/income). A name-based rule; you can still ask for either.
+- Tests: `test_workspace_column_roles.py`; four older tests asked for "Sum fare by city" / "Compare revenue by region", which are now starter analyses, so they ask for a median instead.
+- Not done: currencies are still never converted or separated automatically; units other than currency are not understood.
+
 ## Unreleased — the column summary is now fully checked (2027-01-01)
 - The independent check of the **Column summary** table recomputed only count, nulls, mean, median, min and max. A wrong standard deviation, 25th/75th percentile, distinct count or text length, or a column whose row was missing, still showed "verified". Found by an outside review and reproduced (std, p25 and distinct set to 999999 and a row removed: still "verified").
 - It now recomputes every figure of every row a second way (numpy/pandas): distinct, std (n-1), p25/p75 (linear interpolation), min/max of numbers, dates and text, text lengths, plus that the type really matches the values (a column cannot be relabelled to skip the checks), that fields that do not apply are empty, and that the rows are exactly the expected columns in file order.
