@@ -1254,6 +1254,7 @@ def suggest(
                             else ""
                         ),
                         FlagOutliers(column=c.name),
+                        optional=True,  # changes nothing, so it is not worth a bulk click
                     )
                 )
     taken = {x.id.split(":", 1)[1] for x in out if x.id.startswith("drop_column:")}
