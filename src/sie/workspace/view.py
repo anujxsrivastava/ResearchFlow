@@ -9,6 +9,7 @@ from __future__ import annotations
 from typing import Any
 
 from sie.workspace.charts import MAX_BARS, MAX_POINTS, _number, display_number, themed
+from sie.workspace.method import method_lines
 from sie.workspace.modeling import ModelReport, shown_number
 from sie.workspace.models import AnalysisItem
 from sie.workspace.report import _cell, svg_data_uri
@@ -77,6 +78,7 @@ def _plot(item: AnalysisItem) -> dict[str, Any] | None:
 
 def analysis_view(item: AnalysisItem, *, origin: str, request: str | None = None) -> dict[str, Any]:
     p = item.planned
+    view_spec = p.spec.model_dump(mode="json")
     view: dict[str, Any] = {
         "id": p.id,
         "origin": origin,  # "starter" (chosen by fixed rules) or "asked" (from a request)
@@ -87,6 +89,7 @@ def analysis_view(item: AnalysisItem, *, origin: str, request: str | None = None
         "exportable": item.exportable,
         "verification": {"status": item.verification.status, "reason": item.verification.reason},
         "error": item.error,
+        "method": method_lines(view_spec, item.verification.status, item.verification.reason),
         "image": None,
         "png": False,
         "table": None,

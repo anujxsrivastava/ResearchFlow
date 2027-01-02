@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased — calmer workspace layout (2027-01-01)
+
+- One compact status line replaces the "Loaded." banner, the four tiles and the file line; Overview shows charts before key figures; help lines get an icon; icon theme toggle; tab row fades on narrow screens; status numbers use the browser locale. UI only. See `docs/WORKSPACE_CALM_LAYOUT.md`.
+
+## Unreleased — ask about the data itself (2027-01-01)
+- The Ask bar answers questions about the file: rows/columns, column list, missing values, duplicates, "which columns can I remove" (from the Clean suggestions), "tell me about `<column>`", summary, reliability, method, and owner/source (answers honestly that a CSV does not say). Answers come from the profile and findings; nothing new is calculated. New module `workspace/about.py`, step kind `answer`.
+- Every result card has "How this was calculated": a plain recipe from the result's own spec plus its check status (`workspace/method.py`).
+- A request that is not understood now offers "Did you mean:" chips, each a real request the planner accepts (`planner.did_you_mean`).
+- Tests: `tests/unit/test_workspace_about.py`. Doc: `docs/WORKSPACE_ASK_ABOUT_DATA.md`.
+
 ## Unreleased — the models' column choice no longer looks at the held-out rows (2027-01-02)
 From an outside review: whether a column "copies the target" or "determines the target" was decided on all rows before the training/test split, so the held-out rows could influence which columns the models may use.
 - Those two target-dependent checks now run after the split, on the training rows only (time-ordered test, kept-together groups and random holdout alike). Checks that need no target (identifiers, free text, empty/constant columns) are unchanged.

@@ -188,12 +188,12 @@ def test_an_excel_workbook_loads_and_another_sheet_can_be_picked(page, tmp_path)
     book.write_bytes(_book())
     page.set_input_files("#file", str(book))
     page.wait_for_selector("#guide")
-    assert "Excel sheet 'Sales'" in page.inner_text("#srcinfo")
+    assert "Excel sheet 'Sales'" in page.inner_text("#readas")
     assert page.locator("#sheetrow").is_visible()
     assert page.locator("#sheetpick option").all_inner_texts() == ["Sales", "Costs"]
     page.select_option("#sheetpick", "Costs")
     page.wait_for_function(
-        "() => document.getElementById('srcinfo').textContent.indexOf(\"Excel sheet 'Costs'\") > -1"
+        "() => document.getElementById('readas').textContent.indexOf(\"Excel sheet 'Costs'\") > -1"
     )
     assert "3 rows" in page.inner_text("#srcinfo")
     assert page.problems == []

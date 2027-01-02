@@ -1028,3 +1028,55 @@ def _chart_change(kind: str, current: Plan | None) -> Outcome:
     return ChartChange(
         want, f"Same numbers, drawn as a {want}{' chart' if want != 'table' else ''}."
     )
+
+
+_VERBS: tuple[tuple[str, str], ...] = (
+    (r"\b(?:sum|total|overall)\b", "Sum"),
+    (r"\b(?:median)\b", "Median"),
+    (r"\b(?:max(?:imum)?|highest|largest|biggest|most|best)\b", "Maximum"),
+    (r"\b(?:min(?:imum)?|lowest|smallest|least|worst)\b", "Minimum"),
+    (r"\b(?:average|avg|mean|typical)\b", "Average"),
+)
+
+
+def did_you_mean(text: object, profile: ProfileResult, limit: int = 3) -> tuple[str, ...]:
+    """Requests this tool does understand that are closest to a sentence it did not: built from the column
+    names and verbs found in it, and kept only if the planner really accepts them."""
+    if not isinstance(text, str):
+        return ()
+    types = _types(profile)
+    low = text.lower()
+    named = [
+        n
+        for n in sorted(types, key=lambda n: -len(n))
+        if re.search(rf"(?<!\w){re.escape(n.lower())}(?:e?s)?(?!\w)", low)
+    ]
+    numbers = [n for n in named if types[n] in NUMERIC_TYPES]
+    groups = [
+        n for n in named if types[n] not in NUMERIC_TYPES and types[n] not in ("date", "datetime")
+    ]
+    dates = [n for n in named if types[n] in ("date", "datetime")]
+    verb = next((v for pat, v in _VERBS if re.search(pat, low)), "Average")
+    tries: list[str] = []
+    for num in numbers[:1]:
+        for grp in groups[:1]:
+            tries += [f"{verb} {num} by {grp}", f"Compare {num} by {grp}", f"Top 5 {grp} by {num}"]
+        if not groups:
+            first = next(
+                (
+                    n
+                    for n in types
+                    if types[n] not in NUMERIC_TYPES and types[n] not in ("date", "datetime")
+                ),
+                None,
+            )
+            if first:
+                tries.append(f"{verb} {num} by {first}")
+        tries.append(f"Trend of {num} by month" + (f" using {dates[0]}" if dates else ""))
+    for grp in groups[:1]:
+        tries.append(f"Count by {grp}")
+    out: list[str] = []
+    for t in tries:
+        if t not in out and isinstance(plan_request(t, profile), (Plan, NeedsClarification)):
+            out.append(t)
+    return tuple(out[:limit])
