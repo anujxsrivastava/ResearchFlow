@@ -31,6 +31,39 @@ def _identifier(row: Any) -> bool:
     return _id_name(str(row["column"])) and row["distinct"] > MANY_IDS
 
 
+def _whole_file_cards(sample: dict[str, Any], file_sha256: str) -> list[Card]:
+    """The total and the largest value of the main numeric column over the WHOLE file, from the one
+    sampling pass (exact decimal sums). Nothing re-counts them, so they are not marked verified."""
+    chosen = [
+        c
+        for c in sorted(
+            sample.get("columns") or [], key=lambda c: (_name_rank(c["column"]), c["column"])
+        )
+        if not _id_name(c["column"])
+    ][:1]
+    out: list[Card] = []
+    for col in chosen:
+        for key, label in (("sum", "Total"), ("max", "Largest")):
+            value = float(col[key])
+            title = f"{label} {col['column']}, whole file"
+            fig = figs.file_figure(
+                f"card_whole_{key}", value, label=title, file_sha256=file_sha256,
+                decimals=figs.decimals_for(value),
+            )  # fmt: skip
+            out.append(
+                Card(
+                    f"card_whole_{key}",
+                    title,
+                    figs.show(fig),
+                    "exact, over every row of the whole file",
+                    "profile",
+                    fig.model_dump(mode="json"),
+                    False,
+                )
+            )
+    return out
+
+
 def build_cards(
     profile: ProfileResult,
     file_sha256: str,
@@ -87,6 +120,8 @@ def build_cards(
                 profile_verified and cid != "rows_in_file",
             )
         )
+    if sample:
+        cards += _whole_file_cards(sample, file_sha256)
     if describe_item is not None and describe_item.result is not None:
         table = describe_item.result.table
         numeric = table[table["type"].isin(["integer", "decimal"]) & (table["count"] > 0)]

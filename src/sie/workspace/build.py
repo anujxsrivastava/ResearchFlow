@@ -20,6 +20,7 @@ from sie.datasets import (
     profile,
     run_operation,
 )
+from sie.datasets.load import xlsx_sheets
 from sie.datasets.models import STANDARD_LIMITATIONS, Dataset, ProfileResult, SourceRef
 from sie.datasets.provenance import result_sha256
 from sie.workspace.autoplan import plan_analyses
@@ -61,6 +62,9 @@ class Workspace:
     sample: dict[str, Any] | None = None
     # how the text file was read when it was not plain UTF-8 with commas (see sniff.describe)
     read_as: list[str] = field(default_factory=list)
+    # Excel only: the visible sheets and the one read (never part of the hashed record)
+    sheets: list[str] = field(default_factory=list)
+    sheet: str | None = None
     limitations: list[str] = field(default_factory=lambda: list(WORKSPACE_LIMITATIONS))
     # the cleaning result the starter analyses ran on, kept so later requests run the same way;
     # never serialized (``cleaning`` above is its record)
@@ -147,7 +151,28 @@ def build_workspace(
         profile_verified=profile_check.status == "verified",
         sample=sample,
     )
-    findings = build_findings(prof, ds.source.sha256, items, target)
+    findings = build_findings(prof, ds.source.sha256, items, target, sample)
+    sheets: list[str] = []
+    sheet: str | None = None
+    read_as = describe_options(options or LoadOptions())
+    if name.lower().endswith(".xlsx"):
+        sheets = xlsx_sheets(data)
+        sheet = (options.sheet if options and options.sheet else None) or (
+            sheets[0] if sheets else None
+        )
+        if sheet:
+            others = [t for t in sheets if t != sheet]
+            read_as = [
+                f"Excel sheet {sheet!r}"
+                + (
+                    f" (other sheets not read: {', '.join(repr(t) for t in others)})"
+                    if others
+                    else ""
+                ),
+                *read_as,
+            ]
+    elif name.lower().endswith(".json"):
+        read_as = ["JSON records", *read_as]
     return Workspace(
         dataset=target,
         source=ds.source,
@@ -161,6 +186,8 @@ def build_workspace(
         cleaning_verification=cleaning_check,
         original_rows=original_rows,
         sample=sample,
-        read_as=describe_options(options or LoadOptions()),
+        read_as=read_as,
+        sheets=sheets,
+        sheet=sheet,
         _cleaning=cleaning,
     )

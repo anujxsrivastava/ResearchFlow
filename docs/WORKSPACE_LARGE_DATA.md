@@ -59,3 +59,7 @@ column with many different values; a date column (with the hint to ask for a mod
 * The time split is one fixed split (75/25), not repeated rolling windows. Seasonal patterns that need a full
   cycle in the training rows are not checked.
 * No text model, no image or geographic features.
+
+## Exact whole-file figures (added 2027-01-02)
+
+The sampling pass also keeps, for each column whose cells are all plain numbers, the count, the exact decimal sum, the minimum and the maximum over every row. They appear as two cards, as a warning when the sample misses the largest value, and beside a total/average/minimum/maximum/count answer. They come from one pass and are not re-counted a second way (the stream is not kept), so the page calls them "counted once, not re-counted". Grouped results, charts, profiles and models still describe the sample only.
