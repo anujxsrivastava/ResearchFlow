@@ -260,14 +260,16 @@ def _exclusions(
         elif y is not None and _same_as_target(s, y):
             drop(c.name, "it is a copy of the target")
         elif y is not None and _determines_target(s, y, c.type, problem):
-            drop(
-                c.name,
-                "every value of it maps to a single target value (or it follows the target "
-                "almost exactly); it is probably derived from the target",
-            )
+            drop(c.name, _DETERMINES_REASON)
         else:
             keep.append(c)
     return keep, out
+
+
+_DETERMINES_REASON = (
+    "every value of it maps to a single target value (or it follows the target "
+    "almost exactly); it is probably derived from the target"
+)
 
 
 def _free_text(s: pd.Series) -> bool:
@@ -629,12 +631,15 @@ def run_model(ds: Dataset, profile: ProfileResult, spec: ModelSpec) -> tuple[Mod
             f"{rows} are usable. Cross-validation would let the model learn from the future, so it "
             "is not offered here."
         )
+    # Only what needs no target is decided on every row here (identifiers, free text, empty and constant
+    # columns). Whether a column copies or determines the target is decided below, on the training rows
+    # alone, so the held-out rows never influence which columns the models may use.
     keep, excluded = _exclusions(
         ds,
         profile,
         spec.target,
         columns,
-        y_series,
+        None,
         problem,
         rows,
         source,
@@ -845,6 +850,37 @@ def run_model(ds: Dataset, profile: ProfileResult, spec: ModelSpec) -> tuple[Mod
             "selection": f"best out-of-fold score in {folds}-fold cross-validation; every row is scored "
             "by a model that did not see it",
         }
+    train_pos = train_idx if (timed or holdout) else np.arange(rows)
+    y_fit = y_series.iloc[train_pos].reset_index(drop=True)
+    late: list[dict[str, str]] = []
+    for c in keep:
+        fit_col = columns[c.name].iloc[train_pos].reset_index(drop=True)
+        if _same_as_target(fit_col, y_fit):
+            late.append({"column": c.name, "reason": "it is a copy of the target"})
+        elif _determines_target(fit_col, y_fit, c.type, problem):
+            late.append({"column": c.name, "reason": _DETERMINES_REASON})
+    if late:
+        gone = {e["column"] for e in late}
+        keep = [c for c in keep if c.name not in gone]
+        if not keep:
+            raise OperationError(
+                "No column is usable as a predictor after leaving out identifiers, copies of the "
+                "target and unusable columns: "
+                + "; ".join(f"{e['column']} ({e['reason']})" for e in [*excluded, *late])[:300]
+            )
+        numeric = [n for n in numeric if n not in gone]
+        categorical = [n for n in categorical if n not in gone]
+        X, X_train, X_test = (f.drop(columns=list(gone)) for f in (X, X_train, X_test))
+        position = {c.name: i for i, c in enumerate(profile.column_profiles)}
+        excluded = sorted(
+            [*excluded, *late], key=lambda e: position.get(e["column"], len(position))
+        )
+    evaluation["target_checks"] = (
+        "whether a column copies or determines the target was checked on the training rows only"
+        if holdout or timed
+        else "whether a column copies or determines the target was checked on all rows (there is no "
+        "separate test side in cross-validation); this only ever removes columns"
+    )
     if balanced:
         evaluation["class_weights"] = (
             "balanced for logistic regression, decision tree and random forest (rarer classes count "

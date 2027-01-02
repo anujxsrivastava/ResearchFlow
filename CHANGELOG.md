@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased — the models' column choice no longer looks at the held-out rows (2027-01-02)
+From an outside review: whether a column "copies the target" or "determines the target" was decided on all rows before the training/test split, so the held-out rows could influence which columns the models may use.
+- Those two target-dependent checks now run after the split, on the training rows only (time-ordered test, kept-together groups and random holdout alike). Checks that need no target (identifiers, free text, empty/constant columns) are unchanged.
+- In small-data cross-validation there is no separate test side, so the checks use all rows there; the report says so (`evaluation.target_checks`). This only ever removes columns, it never picks them by score.
+- Tests in `test_workspace_model_leakage.py`: the checks see only the training rows; a column that copies the target on the training rows is left out; what the held-out rows say cannot remove a column; a plain copy is still left out; reasons keep their column order.
+- Effect on scores: none expected for normal data; a column that only looked like the target in the test rows is now kept.
+
 ## Unreleased — Excel and JSON in the browser, exact figures beside a sample (2027-01-02)
 From an outside review: the page only took CSV although the engine reads Excel and JSON, and on a sampled file a huge transaction could be missing with nothing to show it.
 - **The page now takes `.xlsx` and `.json`** (and `.tsv`/`.txt`). An Excel file reads its first visible sheet, says which ("Read automatically as: Excel sheet 'Sales' (other sheets not read: 'Costs')") and, with two or more visible sheets, shows a picker that re-reads the same file from the chosen sheet (`/api/upload?name=..&sheet=..`; hidden or unknown sheets are refused). Old `.xls`, PDF, Word, ZIP and images get a plain explanation.
