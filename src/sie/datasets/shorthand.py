@@ -27,6 +27,8 @@ OPERATION_ARGUMENTS: dict[str, tuple[str, ...]] = {
     "time_trend": ("date_column", "metric", "freq", "start", "end"),
     "correlation": ("columns", "method"),
     "value_counts": ("column", "top", "normalize"),
+    "overall": ("metric",),
+    "share": ("by", "measure"),
 }
 _LIST_ARGUMENTS = {"columns", "by", "metrics"}
 

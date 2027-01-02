@@ -19,6 +19,7 @@ import math
 import re
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from sie.datasets.models import (
@@ -26,6 +27,8 @@ from sie.datasets.models import (
     Dataset,
     Describe,
     GroupAggregate,
+    Overall,
+    Share,
     TimeTrend,
     TopN,
     ValueCounts,
@@ -264,6 +267,71 @@ def _group_aggregate(ds: Dataset, spec: GroupAggregate, table: pd.DataFrame) -> 
     return c.done()
 
 
+def _overall(ds: Dataset, spec: Overall, table: pd.DataFrame) -> Verification:
+    c = _Check()
+    na = tuple(ds.options.na_values)
+    column, function = parse_metric(spec.metric)
+    expected_columns = ["rows", f"rows with {column}", spec.metric]
+    c.true(
+        f"the table has the columns {list(table.columns)}, expected {expected_columns}",
+        list(table.columns) == expected_columns,
+    )
+    c.true(f"the table has {len(table)} rows, expected 1", len(table) == 1)
+    if c.mismatches:
+        return c.done()
+    row = table.iloc[0]
+    series, function = _metric_series(ds, spec.metric, na)
+    present = series.dropna()
+    c.eq("rows", row["rows"], len(ds.frame))
+    c.eq(
+        f"rows with {column}",
+        row[f"rows with {column}"],
+        int(_clean(ds.frame[column], na).notna().sum()),
+    )
+    if function == "count":
+        want: Any = len(present)
+    elif function == "distinct":
+        want = int(present.nunique())
+    elif not len(present):
+        want = None
+    elif function == "sum":
+        want = present.sum()
+    elif function == "mean":
+        want = present.mean()
+    elif function == "median":
+        want = present.median()
+    else:
+        try:
+            want = getattr(present, function)()
+        except TypeError as exc:
+            raise NotVerifiable(f"{function} over mixed values") from exc
+    c.eq(spec.metric, row[spec.metric], want)
+    return c.done()
+
+
+def _share(ds: Dataset, spec: Share, table: pd.DataFrame) -> Verification:
+    c = _Check()
+    label = f"{spec.measure}:sum"
+    expected = _verify_groups(ds, table, [spec.by], [label], c)
+    c.eq("number of groups", len(table), len(expected))
+    sums = [v[label] for v in expected.values() if v[label] is not None]
+    total = math.fsum(float(v) for v in sums)
+    c.true("the total of the measure is not positive", total > 0)
+    if total > 0:
+        for _, row in table.iterrows():
+            want = expected.get((row[spec.by],), {}).get(label)
+            c.eq(
+                f"share of {row[spec.by]!r}",
+                row["share_pct"],
+                None if want is None else float(want) / total * 100,
+            )
+        shares = [float(v) for v in table["share_pct"].tolist() if v is not None and v == v]
+        c.true("the shares do not add up to 100", abs(sum(shares) - 100) <= 1e-6)
+        ordered = [float(v) for v in table[label].tolist() if v is not None and v == v]
+        c.true("the groups are not listed largest first", ordered == sorted(ordered, reverse=True))
+    return c.done()
+
+
 def _top_n(ds: Dataset, spec: TopN, table: pd.DataFrame) -> Verification:
     c = _Check()
     expected = _verify_groups(ds, table, [spec.by], [spec.metric], c)
@@ -421,27 +489,115 @@ def _correlation(ds: Dataset, spec: Correlation, table: pd.DataFrame) -> Verific
     return c.done()
 
 
+_DESCRIBE_COLUMNS = (
+    "column", "type", "count", "nulls", "distinct", "min", "max", "mean", "median",
+    "std", "p25", "p75", "min_length", "max_length", "mean_length",
+)  # fmt: skip
+_NUMBER_ONLY = ("mean", "median", "std", "p25", "p75")
+_TEXT_ONLY = ("min_length", "max_length", "mean_length")
+
+
+def _is_null(value: Any) -> bool:
+    return value is None or (isinstance(value, float) and math.isnan(value))
+
+
 def _describe(ds: Dataset, spec: Describe, table: pd.DataFrame) -> Verification:
+    """Every figure of every row is recomputed, and the rows themselves must be the right ones."""
     c = _Check()
     na = tuple(ds.options.na_values)
+    everything = [str(x) for x in ds.frame.columns]
+    asked = set(spec.columns) if spec.columns is not None else set(everything)
+    want_names = [n for n in everything if n in asked]
+    c.true(
+        f"the summary has the columns {list(table.columns)}, expected {list(_DESCRIBE_COLUMNS)}",
+        list(table.columns) == list(_DESCRIBE_COLUMNS),
+    )
+    if list(table.columns) != list(_DESCRIBE_COLUMNS):
+        return c.done()
+    got_names = [str(x) for x in table["column"].tolist()]
+    c.true(
+        f"the summary lists the columns {got_names}, expected {want_names}", got_names == want_names
+    )
     for _, row in table.iterrows():
         name = row["column"]
-        cleaned = _clean(ds.frame[name], na)
-        present = int(cleaned.notna().sum())
+        if name not in everything:
+            continue
+        series = ds.frame[name]
+        cleaned = _clean(series, na)
+        present_values = [v for v in cleaned.tolist() if v is not None]
+        present = len(present_values)
         c.eq(f"count of {name}", row["count"], present)
         c.eq(f"nulls of {name}", row["nulls"], len(cleaned) - present)
-        if row["type"] in ("integer", "decimal"):
-            nums = _numbers(ds.frame[name], na).dropna()
-            if len(nums):
-                c.eq(f"mean of {name}", row["mean"], nums.mean())
-                c.eq(f"median of {name}", row["median"], nums.median())
-                c.eq(f"min of {name}", row["min"], nums.min())
-                c.eq(f"max of {name}", row["max"], nums.max())
+        kind = row["type"]
+        plain = not pd.api.types.is_bool_dtype(series.dtype) and not (
+            pd.api.types.is_datetime64_any_dtype(series.dtype)
+        )
+        try:
+            nums = _numbers(series, na).dropna() if plain and present else None
+        except NotVerifiable:
+            nums = None
+        c.true(
+            f"type of {name}: result {kind!r}, but the values are "
+            + ("numbers" if nums is not None else "not all numbers"),
+            (kind in ("integer", "decimal")) == (nums is not None),
+        )
+        if nums is not None and kind in ("integer", "decimal"):
+            if kind == "integer":
+                c.true(f"{name} is called integer but has fractions", bool((nums % 1 == 0).all()))
+            c.eq(f"distinct of {name}", row["distinct"], int(nums.nunique()))
+            c.eq(f"mean of {name}", row["mean"], nums.mean())
+            c.eq(f"median of {name}", row["median"], nums.median())
+            c.eq(f"min of {name}", row["min"], nums.min())
+            c.eq(f"max of {name}", row["max"], nums.max())
+            c.eq(f"std of {name}", row["std"], nums.std(ddof=1) if len(nums) > 1 else None)
+            for label, q in (("p25", 25), ("p75", 75)):
+                c.eq(
+                    f"{label} of {name}", row[label], float(np.percentile(nums.to_numpy(float), q))
+                )
+        else:
+            for label in _NUMBER_ONLY:
+                c.true(
+                    f"{label} of {name} should be empty, got {row[label]!r}", _is_null(row[label])
+                )
+            if kind in ("date", "datetime") and present:
+                try:
+                    stamps = _dates(series, na).dropna()
+                except NotVerifiable:
+                    stamps = None
+                if stamps is not None and len(stamps):
+                    c.eq(f"distinct of {name}", row["distinct"], int(stamps.nunique()))
+                    shown = (
+                        (lambda t: t.date().isoformat())
+                        if kind == "date"
+                        else (lambda t: t.isoformat())
+                    )
+                    c.eq(f"min of {name}", row["min"], shown(stamps.min()))
+                    c.eq(f"max of {name}", row["max"], shown(stamps.max()))
+            elif kind == "text":
+                texts = [str(v) for v in present_values]
+                c.eq(f"distinct of {name}", row["distinct"], len(set(texts)) if texts else 0)
+                c.eq(f"min of {name}", row["min"], min(texts) if texts else None)
+                c.eq(f"max of {name}", row["max"], max(texts) if texts else None)
+            elif kind == "boolean":
+                flags = {str(v).strip().lower() for v in present_values}
+                c.eq(f"distinct of {name}", row["distinct"], len(flags))
+        if kind == "text" and present_values:
+            lengths = [len(str(v)) for v in present_values]
+            c.eq(f"min_length of {name}", row["min_length"], min(lengths))
+            c.eq(f"max_length of {name}", row["max_length"], max(lengths))
+            c.eq(f"mean_length of {name}", row["mean_length"], sum(lengths) / len(lengths))
+        else:
+            for label in _TEXT_ONLY:
+                c.true(
+                    f"{label} of {name} should be empty, got {row[label]!r}", _is_null(row[label])
+                )
     return c.done()
 
 
 _CHECKS = {
     "describe": _describe,
+    "overall": _overall,
+    "share": _share,
     "group_aggregate": _group_aggregate,
     "top_n": _top_n,
     "time_trend": _time_trend,

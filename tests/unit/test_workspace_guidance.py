@@ -94,7 +94,7 @@ def test_every_section_explains_itself_and_files_that_are_not_csv_are_explained(
         assert page.locator(f"#p-{tab} details.help").count() >= 1
     page.locator("#t-overview").click()
     page.evaluate(
-        """() => { const dt = new DataTransfer(); dt.items.add(new File(['x'], 'sales.xlsx'));
+        """() => { const dt = new DataTransfer(); dt.items.add(new File(['x'], 'sales.xls'));
         const i = document.getElementById('file'); i.files = dt.files; i.dispatchEvent(new Event('change')); }"""
     )
     page.wait_for_selector("#msg .msg.error")
@@ -179,3 +179,31 @@ def test_predict_offers_to_keep_each_patient_together_and_uses_it(page):
     page.wait_for_selector("#models article", timeout=60000)
     assert "group holdout" in page.inner_text("#models").lower()
     assert page.problems == []
+
+
+def test_an_excel_workbook_loads_and_another_sheet_can_be_picked(page, tmp_path):
+    from test_workspace_upload_formats_exact import _book
+
+    book = tmp_path / "book.xlsx"
+    book.write_bytes(_book())
+    page.set_input_files("#file", str(book))
+    page.wait_for_selector("#guide")
+    assert "Excel sheet 'Sales'" in page.inner_text("#readas")
+    assert page.locator("#sheetrow").is_visible()
+    assert page.locator("#sheetpick option").all_inner_texts() == ["Sales", "Costs"]
+    page.select_option("#sheetpick", "Costs")
+    page.wait_for_function(
+        "() => document.getElementById('readas').textContent.indexOf(\"Excel sheet 'Costs'\") > -1"
+    )
+    assert "3 rows" in page.inner_text("#srcinfo")
+    assert page.problems == []
+
+
+def test_a_csv_shows_no_sheet_picker_and_an_old_xls_is_refused_plainly(page, tmp_path):
+    _load(page)
+    assert not page.locator("#sheetrow").is_visible()
+    old = tmp_path / "old.xls"
+    old.write_bytes(b"x")
+    page.set_input_files("#file", str(old))
+    page.wait_for_selector("#msg .msg.error")
+    assert "CSV, Excel (.xlsx) and JSON" in page.inner_text("#msg")

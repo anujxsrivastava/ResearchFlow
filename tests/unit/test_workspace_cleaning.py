@@ -225,7 +225,7 @@ def test_session_cleaning_reasks_cards_on_the_cleaned_data_and_never_reuses_ids(
 
 def test_a_rejected_step_changes_nothing_and_is_recorded():
     s = start_session(CSV, SRC)
-    s.ask("Sum fare by city")
+    s.ask("Median fare by city")
     before = s.sha256()
     for bad in (
         {"op": "fill_missing", "column": "city", "method": "median"},
@@ -243,7 +243,7 @@ def test_a_rejected_step_changes_nothing_and_is_recorded():
 
 def test_undo_restores_the_loaded_numbers():
     s = start_session(CSV, SRC)
-    s.ask("Sum fare by city")
+    s.ask("Median fare by city")
     first = s.items[0].result.provenance.result_sha256
     s.clean({"op": "remove_outliers", "column": "fare"})
     assert s.items[0].result.provenance.result_sha256 != first
@@ -255,7 +255,7 @@ def test_undo_restores_the_loaded_numbers():
 
 def test_replay_reproduces_cleaning_and_detects_a_changed_log():
     s = start_session(CSV, SRC)
-    s.ask("Sum fare by city")
+    s.ask("Median fare by city")
     s.clean({"op": "fill_missing", "column": "age", "method": "median"})
     s.clean({"op": "drop_column", "column": "nope"})
     s.ask("Average age by city")

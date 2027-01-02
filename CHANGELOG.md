@@ -10,6 +10,47 @@
 - A request that is not understood now offers "Did you mean:" chips, each a real request the planner accepts (`planner.did_you_mean`).
 - Tests: `tests/unit/test_workspace_about.py`. Doc: `docs/WORKSPACE_ASK_ABOUT_DATA.md`.
 
+## Unreleased — the models' column choice no longer looks at the held-out rows (2027-01-02)
+From an outside review: whether a column "copies the target" or "determines the target" was decided on all rows before the training/test split, so the held-out rows could influence which columns the models may use.
+- Those two target-dependent checks now run after the split, on the training rows only (time-ordered test, kept-together groups and random holdout alike). Checks that need no target (identifiers, free text, empty/constant columns) are unchanged.
+- In small-data cross-validation there is no separate test side, so the checks use all rows there; the report says so (`evaluation.target_checks`). This only ever removes columns, it never picks them by score.
+- Tests in `test_workspace_model_leakage.py`: the checks see only the training rows; a column that copies the target on the training rows is left out; what the held-out rows say cannot remove a column; a plain copy is still left out; reasons keep their column order.
+- Effect on scores: none expected for normal data; a column that only looked like the target in the test rows is now kept.
+
+## Unreleased — Excel and JSON in the browser, exact figures beside a sample (2027-01-02)
+From an outside review: the page only took CSV although the engine reads Excel and JSON, and on a sampled file a huge transaction could be missing with nothing to show it.
+- **The page now takes `.xlsx` and `.json`** (and `.tsv`/`.txt`). An Excel file reads its first visible sheet, says which ("Read automatically as: Excel sheet 'Sales' (other sheets not read: 'Costs')") and, with two or more visible sheets, shows a picker that re-reads the same file from the chosen sheet (`/api/upload?name=..&sheet=..`; hidden or unknown sheets are refused). Old `.xls`, PDF, Word, ZIP and images get a plain explanation.
+- **Exact whole-file figures for a sampled CSV.** The one sampling pass now also keeps, for every column whose cells are all plain numbers (no currency sign, thousands separator or exponent; empty cells and declared null markers are skipped), the count, exact decimal sum, minimum and maximum over every row. They show as two cards ("Total X, whole file", "Largest X, whole file"), and a total/average/minimum/maximum/count question on a sampled file adds "Whole file (N rows), exact from one pass and not re-counted a second way: sum of X = ...". The table itself stays the sample.
+- **A warning when the sample misses the biggest rows:** if the file holds a larger value than the sample, a finding says so with both figures and the whole-file total.
+- Honest limits: these whole-file figures come from one pass and nothing re-counts them (the stream is not kept), so they are shown as "counted once, not re-counted", never "verified". Only total/mean/min/max/count of a plain number column are covered; grouped results and charts on a sampled file are still sample-based. Excel/JSON files over the size limits are still refused (only CSV is sampled). A replay of a session does not record the chosen sheet.
+- Tests: `test_workspace_upload_formats_exact.py`; two browser tests in `test_workspace_guidance.py` (sheet picker; `.xls` refused); the old "not CSV" test now uses an `.xls` file.
+
+## Unreleased — plain-language requests (2027-01-01)
+Found by an outside review (these five sentences were "Unsupported" or asked for a group): each now works and is independently checked.
+- **A total needs no group.** "What is the total revenue?", "Total revenue", "Sum revenue", "how much revenue", "Average unit price" now answer with one figure (rows, rows that hold the column, the figure). "Add 'by <column>' to split it." New operation `overall`.
+- **Percentages.** "What percentage of revenue comes from Pen?" finds the column that holds Pen and answers in words ("Pen: 32.4% of the total revenue (892 of 2751)") with every value's share in the table; "Percentage of revenue by product" shows all of them. New operation `share` (refused for negative values). A value found in two columns asks which. "Rate of <not 0/1 column>" is still refused; only percentage/share/proportion mean a share.
+- **Strongest correlations** and "Correlation between revenue and quantity" (identifiers left out, at most 8 columns when none are named). Pearson only, all pairs in a heatmap/table; it says nothing about cause.
+- **Hinglish:** "revenue kitna hai", "revenue ka total / average / ausat / kul", "kul revenue". "kitna hai" uses the sum, or the average for a unit-price-like name.
+- Column names now also match ignoring spaces, underscores and hyphens ("Unit Price" = `unit_price`, with a visible note). Look-alike and invisible characters still never match.
+- Both new operations have their own independent check (`overall`, `share` in `verify.py`); a wrong figure, a missing column or a wrong row set is "unverified". Docs: eight operations now.
+- Limits: still a fixed grammar with a few more phrasings, not general language understanding; no follow-up context ("and for South?"); the correlation table is not sorted by strength.
+- Tests: `test_workspace_nl_requests.py`. Older tests that expected "Sum units" to ask for a group or the registry to list six operations were updated.
+
+## Unreleased — column roles: money is not an id, a code is not a quantity (2027-01-01)
+Found by an outside review and reproduced on this code; each one is fixed and tested.
+- **A revenue/salary/price/quantity column whose whole numbers are all different is no longer taken for an identifier** (before, a 12-row sales file got no revenue analysis at all). It stays an identifier when its name says so (id, key, code, number, no...) or its values are a gap-free run 1..n (a row counter). Heuristic on the name only.
+- **"quantity repeats sku" is gone.** Text such as `001` is no longer equal to the number 1, and a column named like a code (now also sku, barcode, isbn) is never reported as a copy of a column that is not.
+- **Mixed currency signs** (for example `$10` and `€10` in one column): the number-conversion suggestion now names the signs, says nothing is converted between currencies, is "(your call)" and stays out of "Apply all"; the cleaning log repeats the warning if it was applied.
+- **Averages where a sum makes no sense:** the starter chart and trend use the average for columns named like a unit price, rate, ratio, margin, percent, age, score, rating, temperature or discount (unless the name also says total/revenue/amount/sales/cost/profit/spend/income). A name-based rule; you can still ask for either.
+- Tests: `test_workspace_column_roles.py`; four older tests asked for "Sum fare by city" / "Compare revenue by region", which are now starter analyses, so they ask for a median instead.
+- Not done: currencies are still never converted or separated automatically; units other than currency are not understood.
+
+## Unreleased — the column summary is now fully checked (2027-01-01)
+- The independent check of the **Column summary** table recomputed only count, nulls, mean, median, min and max. A wrong standard deviation, 25th/75th percentile, distinct count or text length, or a column whose row was missing, still showed "verified". Found by an outside review and reproduced (std, p25 and distinct set to 999999 and a row removed: still "verified").
+- It now recomputes every figure of every row a second way (numpy/pandas): distinct, std (n-1), p25/p75 (linear interpolation), min/max of numbers, dates and text, text lengths, plus that the type really matches the values (a column cannot be relabelled to skip the checks), that fields that do not apply are empty, and that the rows are exactly the expected columns in file order.
+- Tests: `test_workspace_verify_describe.py` (each tampered figure, missing/extra/reordered row, missing metric column, relabelled type).
+- Not covered by this check: min/max of boolean columns (distinct is checked).
+
 ## Unreleased — review notes from the Titanic walkthrough (2027-01-01)
 - "Flag outliers" suggestions change nothing, so they are now "(your call)" and left out of "Apply all" (they also showed a different count after a fill had narrowed the range).
 - Wording: "They barely move the average" (was "They do barely move").

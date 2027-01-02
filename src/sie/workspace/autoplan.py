@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import math
 from datetime import date
+from typing import Any
 
 from sie.datasets.models import (
     Correlation,
@@ -49,13 +50,33 @@ def _id_name(name: str) -> bool:
     return bool(set(words) & _ID_WORDS) or name.lower().endswith("id")
 
 
+def _is_counter(c: Any) -> bool:
+    """Whole numbers that run without a gap (1, 2, 3 ... n): a row counter, not a measurement."""
+    try:
+        return int(float(c.max)) - int(float(c.min)) + 1 == c.non_null
+    except (TypeError, ValueError):
+        return False
+
+
+def _unique_measure(c: Any) -> bool:
+    """A whole-number column whose every value differs is usually an identifier, but not when its name
+    says it is money or a count (revenue, salary, price, quantity...) and neither the name nor a gap-free
+    run of numbers says it labels rows. A heuristic on the name only."""
+    return _name_rank(c.name) != 1 and not _id_name(c.name) and not _is_counter(c)
+
+
 def _numeric(profile: ProfileResult) -> list[str]:
     out = []
     for c in profile.column_profiles:
         if c.type not in ("integer", "decimal") or c.name in profile.constant_columns:
             continue
         identifier_like = (
-            (c.type == "integer" and c.non_null >= 3 and c.distinct == c.non_null)
+            (
+                c.type == "integer"
+                and c.non_null >= 3
+                and c.distinct == c.non_null
+                and not _unique_measure(c)
+            )
             or (
                 c.type == "integer"
                 and _id_name(c.name)
@@ -89,6 +110,20 @@ def _name_rank(name: str) -> float:
     if any(w in low for w in _QUANTITY):
         return 2
     return 1
+
+
+_AVERAGED = ("price", "rate", "ratio", "margin", "percent", "pct", "age", "score", "rating",
+             "temperature", "discount")  # fmt: skip
+_TOTALS = ("total", "sum", "revenue", "amount", "sales", "cost", "profit", "spend", "income")
+
+
+def summary_function(name: str) -> str:
+    """``mean`` for a column that is a level or a rate (a unit price, an age, a margin): adding those up
+    says nothing. ``sum`` for the rest. A heuristic on the name only; asking for either stays possible."""
+    low = name.lower()
+    if any(w in low for w in _TOTALS):
+        return "sum"
+    return "mean" if any(w in low for w in _AVERAGED) else "sum"
 
 
 def ranked_numeric(profile: ProfileResult) -> list[str]:
@@ -179,12 +214,14 @@ def plan_analyses(profile: ProfileResult, ds: Dataset | None = None) -> list[Pla
         )
     if numeric:
         for cat in categories:
-            metric = f"{numeric[0]}:sum"
+            fn = summary_function(numeric[0])
+            metric = f"{numeric[0]}:{fn}"
+            word = "Sum" if fn == "sum" else "Average"
             groups = by_name[cat].distinct
             title = (
-                f"Sum of {numeric[0]} by {cat}"  # every group fits: "Top N" would be misleading
+                f"{word} of {numeric[0]} by {cat}"  # every group fits: "Top N" would be misleading
                 if groups <= TOP_N
-                else f"Top {TOP_N} {cat} by sum of {numeric[0]}"
+                else f"Top {TOP_N} {cat} by {word.lower()} of {numeric[0]}"
             )
             add(
                 title,
@@ -196,8 +233,13 @@ def plan_analyses(profile: ProfileResult, ds: Dataset | None = None) -> list[Pla
     if dates:
         when = by_name[dates[0]]
         freq = choose_frequency(when.min, when.max)
-        metric = f"{numeric[0]}:sum" if numeric else "rows"
-        what = f"sum of {numeric[0]}" if numeric else "number of rows"
+        fn = summary_function(numeric[0]) if numeric else "sum"
+        metric = f"{numeric[0]}:{fn}" if numeric else "rows"
+        what = (
+            f"{'sum' if fn == 'sum' else 'average'} of {numeric[0]}"
+            if numeric
+            else "number of rows"
+        )
         add(
             f"{what.capitalize()} by {freq} ({dates[0]})",
             TimeTrend(date_column=dates[0], metric=metric, freq=freq),  # type: ignore[arg-type]

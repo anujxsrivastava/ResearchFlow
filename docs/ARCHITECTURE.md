@@ -91,7 +91,7 @@ sie/
 |   |-- answer/                (ADR-041: answer contract and number lock; no database, no commands)
 |   |-- datasets/              (ADR-040: generic analytics for one uploaded table; a library)
 |   |   |-- models.py  provenance.py  types.py      (specs as data, canonical hashing, type inference)
-|   |   |-- load.py  profile.py  clean.py  calc.py  (read, describe, cleaning plan, six operations)
+|   |   |-- load.py  profile.py  clean.py  calc.py  (read, describe, cleaning plan, eight operations)
 |   |   |-- export.py  store.py  run.py  shorthand.py (outputs and manifest, raw copy and atomic publish,
 |   |   |                                              one-request orchestration, text-to-spec helpers)
 |   |-- datasets_cli.py        (adapter: sie profile|clean|calc|calc-spec|operations)

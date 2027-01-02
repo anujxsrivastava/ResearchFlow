@@ -183,7 +183,7 @@ class Session:
         """One request. Always returns a recorded ``Step``; never raises for bad requests or data."""
         profile = self.workspace.profile
         current = self._current[0] if self._current else None
-        outcome = plan_request(text, profile, current=current)
+        outcome = plan_request(text, profile, current=current, find_value=self._columns_holding)
         request = shown(text, 300)
         wanted = (
             parse_model_request(
@@ -240,6 +240,21 @@ class Session:
             checked=f"{checked} of {len(self.items)} results independently checked",
         )
         return answer_about(request, ws.profile, facts)
+
+    def _columns_holding(self, value: str) -> list[str]:
+        """The text, yes/no or whole-number columns that contain ``value`` (upper/lower case ignored)."""
+        wanted = " ".join(value.split()).casefold()
+        found = []
+        for c in self.workspace.profile.column_profiles:
+            if c.type not in ("text", "boolean", "integer") or c.distinct > 5000:
+                continue
+            seen = {
+                " ".join(str(v).split()).casefold()
+                for v in self.workspace.dataset.frame[c.name].dropna().unique()
+            }
+            if wanted in seen:
+                found.append(c.name)
+        return found
 
     # -- internals ---------------------------------------------------------------------------------
     def _next_id(self) -> str:
@@ -304,6 +319,55 @@ class Session:
             analysis_id=item.planned.id,
         )  # fmt: skip
 
+    def _answer(self, plan: Plan, table: Any, status: str) -> str:
+        """The interpretation, plus the asked-about value's own figure once the table is verified, and
+        for a sampled file the exact whole-file figure beside a total computed on the sample."""
+        text = plan.interpretation
+        if status == "verified" and plan.focus and "share_pct" in table.columns:
+            first = table.columns[0]
+            want = " ".join(plan.focus.split()).casefold()
+            for _, row in table.iterrows():
+                if (
+                    " ".join(str(row[first]).split()).casefold() == want
+                    and row["share_pct"] is not None
+                ):
+                    measure = plan.spec.measure
+                    text = (
+                        f"{row[first]}: {float(row['share_pct']):.1f}% of the total {measure} "
+                        f"({row[f'{measure}:sum']:g} of "
+                        f"{table[f'{measure}:sum'].astype(float).sum():g}). {text}"
+                    )
+                    break
+        return text + self._whole_file_note(plan)
+
+    def _whole_file_note(self, plan: Plan) -> str:
+        """For a sampled file and a plain total/average/min/max/count, the exact whole-file figure."""
+        sample = self.workspace.sample
+        if not sample or plan.spec.op != "overall":
+            return ""
+        column, function = plan.spec.metric.rsplit(":", 1)
+        exact = next((c for c in sample.get("columns") or [] if c["column"] == column), None)
+        if exact is None:
+            return ""
+        whole = {
+            "sum": exact["sum"],
+            "min": exact["min"],
+            "max": exact["max"],
+            "count": exact["count"],
+        }
+        if function == "mean":
+            from decimal import Decimal
+
+            whole["mean"] = f"{Decimal(exact['sum']) / Decimal(exact['count']):.6f}".rstrip(
+                "0"
+            ).rstrip(".")
+        if function not in whole:
+            return ""
+        return (
+            f" Whole file ({sample['rows_in_file']:,} rows), exact from one pass and not re-counted a "
+            f"second way: {function} of {column} = {whole[function]}. The table above is the sample."
+        )
+
     def _run(self, request: str, plan: Plan) -> Step:
         ws = self.workspace
         shown_already = self._existing(plan.spec, plan.chart)
@@ -328,7 +392,7 @@ class Session:
         self._live.append(request)
         self._current = (plan, item)
         return self._record(
-            request, "plan", plan.interpretation, spec=plan.spec.model_dump(mode="json"),
+            request, "plan", self._answer(plan, result.table, verification.status), spec=plan.spec.model_dump(mode="json"),
             chart=plan.chart, x=plan.x, y=plan.y, title=plan.title,
             result_sha256=result.provenance.result_sha256, verification=verification.status,
             analysis_id=aid, notes=plan.notes,

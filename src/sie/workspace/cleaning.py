@@ -409,6 +409,7 @@ def _remove_duplicates(ds: Dataset, step: RemoveDuplicates) -> tuple[Dataset, di
 
 
 SYMBOLS = "$€£₹¥%"
+CURRENCY_SIGNS = "$€£₹¥"
 EMPTY_MARKERS = frozenset(
     {"-", "--", "n/a", "na", "null", "none", "nan", "?", "#n/a", "(blank)"}
 )  # compared after trimming and ignoring capitals
@@ -416,6 +417,12 @@ EMPTY_MARKERS = frozenset(
 
 def _is_marker(value: Any) -> bool:
     return isinstance(value, str) and value.strip().casefold() in EMPTY_MARKERS
+
+
+def _currency_signs(values: list[Any]) -> list[str]:
+    """The different currency signs found in text cells, in the order of ``CURRENCY_SIGNS``."""
+    text = "".join(v for v in values if isinstance(v, str))
+    return [c for c in CURRENCY_SIGNS if c in text]
 
 
 def _strip_symbols(value: Any) -> Any:
@@ -426,6 +433,7 @@ def _strip_symbols(value: Any) -> Any:
 
 def _text_to_number(ds: Dataset, step: TextToNumber) -> tuple[Dataset, dict[str, Any]]:
     _require(ds.frame, [step.column], "text_to_number")
+    signs = _currency_signs(ds.frame[step.column].tolist()) if step.symbols else []
     if step.symbols or step.markers:
         frame = ds.frame.copy()
         cells = frame[step.column].tolist()
@@ -450,7 +458,11 @@ def _text_to_number(ds: Dataset, step: TextToNumber) -> tuple[Dataset, dict[str,
         ) from exc
     log = next(e for e in result.log if e["operation"] == "parse_number")
     return result.dataset, _entry(
-        step, len(ds.frame), len(result.dataset.frame), cells_converted=int(log["cells_changed"])
+        step,
+        len(ds.frame),
+        len(result.dataset.frame),
+        cells_converted=int(log["cells_changed"]),
+        currencies=signs,
     )
 
 
@@ -776,6 +788,11 @@ def describe(entry: dict[str, Any], source_sha256: str) -> str:
             if p.get("symbols")
             else ""
         )
+        if len(entry.get("currencies") or []) > 1:
+            extra += (
+                f" The column mixed {', '.join(entry['currencies'])}; no conversion between "
+                "currencies was made, so sums and averages of it add unlike amounts."
+            )
         return f"{n(k)} {p['column']} {noun} converted from text to numbers.{extra}"
     if op == "treat_as_empty":
         k = entry["cells_changed"]
@@ -948,7 +965,10 @@ def _plain_numbers(
 MIN_ROWS_FOR_UNIQUE = 20  # fewer rows than this: "every value is different" says nothing
 UNIQUE_SHARE = 0.95
 UNIQUE_FILLED = 0.5  # unique text counts when at least this share of rows is filled
-_ID_WORD_SET = {"id", "ids", "uuid", "guid", "key", "code", "number", "no", "num", "ref", "index"}
+_ID_WORD_SET = {
+    "id", "ids", "uuid", "guid", "key", "code", "number", "no", "num", "ref", "index", "sku",
+    "barcode", "isbn",
+}  # fmt: skip
 
 
 def _id_like_name(name: str) -> bool:
@@ -965,6 +985,8 @@ def _cell_key(value: Any, ds: Dataset) -> Any:
     if isinstance(value, int | float):
         return float(value)
     text = str(value).strip()
+    if re.fullmatch(r"[+-]?0\d+", text):
+        return ("text", text)  # "001" is a label, not the number 1 (a code, not a quantity)
     try:
         return float(text)
     except ValueError:
@@ -1034,6 +1056,8 @@ def _unused_column_suggestions(
     for name, original in _copies(ds, names).items():
         if name in already or original in already:
             continue
+        if _id_like_name(name) != _id_like_name(original):
+            continue  # a code and a measurement that happen to hold the same digits mean different things
         out.append(
             Suggestion(
                 f"drop_column:{name}",
@@ -1112,15 +1136,25 @@ def suggest(
                 )
             elif c.type == "text" and (seps := _plain_numbers(ds, c.name, symbols=True)):
                 decimal, thousands = seps.split("|")
+                signs = _currency_signs(ds.frame[c.name].tolist())
+                mixed = len(signs) > 1
                 out.append(
                     Suggestion(
                         f"text_to_number:{c.name}",
                         f"Convert {c.name} to numbers (ignoring $, spaces and %)",
                         f"Every filled {c.name} value is a number once currency signs, spaces and % "
-                        "signs are ignored. A value like 5% becomes 5 (the sign is dropped, nothing is divided).",
+                        "signs are ignored. A value like 5% becomes 5 (the sign is dropped, nothing is divided)."
+                        + (
+                            f" Careful: {c.name} mixes {', '.join(signs)}. Nothing is converted between "
+                            "currencies, so totals and averages would add unlike amounts. Convert only "
+                            "if they are one currency, or split the column by currency first."
+                            if mixed
+                            else ""
+                        ),
                         TextToNumber(  # type: ignore[arg-type]
                             column=c.name, decimal=decimal, thousands=thousands, symbols=True
                         ),
+                        optional=mixed,  # unlike currencies: the person decides, "Apply all" skips it
                     )
                 )
             elif has_markers[c.name] and (
@@ -1128,13 +1162,21 @@ def suggest(
             ):
                 decimal, thousands = seps.split("|")
                 k = has_markers[c.name]
+                signs = _currency_signs(ds.frame[c.name].tolist())
+                mixed = len(signs) > 1
                 out.append(
                     Suggestion(
                         f"text_to_number:{c.name}",
                         f"Convert {c.name} to numbers ('-' and 'N/A' become empty)",
                         f"Apart from {n(k)} {'cell' if k == 1 else 'cells'} that only say 'no value' "
                         f"('-', 'N/A'...), every filled {c.name} value is a number (currency signs, "
-                        "spaces and % ignored). Those cells become empty; nothing is guessed.",
+                        "spaces and % ignored). Those cells become empty; nothing is guessed."
+                        + (
+                            f" Careful: {c.name} mixes {', '.join(signs)}, and nothing is converted "
+                            "between currencies."
+                            if mixed
+                            else ""
+                        ),
                         TextToNumber(  # type: ignore[arg-type]
                             column=c.name,
                             decimal=decimal,
@@ -1142,6 +1184,7 @@ def suggest(
                             symbols=True,
                             markers=True,
                         ),
+                        optional=mixed,
                     )
                 )
     for c in cols:

@@ -250,6 +250,8 @@ def session_view(session: Session) -> dict[str, Any]:
             "rows": ws.profile.rows,
             "columns": ws.profile.columns,
             "read_as": list(ws.read_as),
+            "sheets": list(ws.sheets),
+            "sheet": ws.sheet,
         },
         "sample": sample_view(ws.sample),
         "columns": [
@@ -266,7 +268,8 @@ def session_view(session: Session) -> dict[str, Any]:
                 "checked": c.verified,
             }
             for c in ws.cards
-            if c.verified or c.id == "card_rows_in_file"  # the one count that is shown, and said so
+            # the whole-file count and figures come from the sampling pass: shown, and said to be counted once
+            if c.verified or c.id == "card_rows_in_file" or c.id.startswith("card_whole_")
         ],
         "findings": [{"severity": f.severity, "kind": f.kind, "text": f.text} for f in ws.findings],
         "analyses": analyses,

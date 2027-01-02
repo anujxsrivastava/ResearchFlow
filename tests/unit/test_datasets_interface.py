@@ -119,12 +119,14 @@ def test_to_typed_keeps_the_index_and_nulls():
 # --- specs are data, never code (design section 4) ---------------------------------------------------
 
 
-def test_the_registry_lists_six_operations_with_schemas():
+def test_the_registry_lists_eight_operations_with_schemas():
     ops = list_operations()
     assert sorted(ops) == [
         "correlation",
         "describe",
         "group_aggregate",
+        "overall",
+        "share",
         "time_trend",
         "top_n",
         "value_counts",

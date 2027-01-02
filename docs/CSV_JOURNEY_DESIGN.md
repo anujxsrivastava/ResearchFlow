@@ -7,7 +7,7 @@
 One verified journey: **upload a CSV -> profile and quality notes -> several charts, KPI cards and tables -> a natural-language change -> validated plan -> deterministic recompute -> verification -> export (chart, data, report).** The acceptance gate is the whole journey on a fresh file, including malformed, missing-value, unsafe, unsupported and reproducibility cases. Passing unit tests or a screenshot alone does not count.
 
 ## 2. What already exists (do not rebuild)
-`sie.datasets`: safe load (limits, ZIP defence), type-aware profile, cleaning plan with rejects, six operations (`describe`, `group_aggregate`, `top_n`, `time_trend`, `correlation`, `value_counts`), `OperationSpec` JSON, canonical hashes, manifest, CSV/XLSX export with formula-injection protection, atomic publish. `sie.answer`: number lock. Missing: auto-analysis choice, charts, KPI cards, findings, planner, independent verification, report export, any UI.
+`sie.datasets`: safe load (limits, ZIP defence), type-aware profile, cleaning plan with rejects, eight operations (`describe`, `group_aggregate`, `top_n`, `time_trend`, `correlation`, `value_counts`, and since 2027-01-01 `overall` and `share`), `OperationSpec` JSON, canonical hashes, manifest, CSV/XLSX export with formula-injection protection, atomic publish. `sie.answer`: number lock. Missing: auto-analysis choice, charts, KPI cards, findings, planner, independent verification, report export, any UI.
 
 ## 3. Assumptions
 1. Local-first: the app runs on the user's machine and uploads never leave it (direction section 8). Hosted deployment is a later, separate decision.

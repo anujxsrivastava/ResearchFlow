@@ -20,7 +20,9 @@ import hashlib
 import heapq
 import io
 import random
+import re
 from dataclasses import dataclass
+from decimal import Context, Decimal, localcontext
 from typing import Any, BinaryIO
 
 from sie.datasets import DatasetError, Limits, LoadOptions
@@ -34,6 +36,67 @@ CHUNK_BYTES = 1024 * 1024
 _UTF8 = ("utf-8", "utf8", "utf-8-sig", "utf8-sig")
 
 
+_PLAIN_NUMBER = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)")  # no exponent: sums stay exact
+_MAX_NUMBER_CHARS = 60
+_EXACT = Context(prec=120)  # 60-digit numbers summed over at most MAX_SCAN_ROWS rows never round
+
+
+class _Exact:
+    """Exact figures of one column over every row of the whole file, in the one pass.
+
+    Only plain numbers count (digits, one point, a sign; no exponent, no thousands separator, no
+    currency sign). The first cell that is neither empty, a null marker nor a plain number ends the
+    column's figures: nothing is guessed. Sums are exact decimal sums, not float sums."""
+
+    __slots__ = ("count", "filled", "high", "low", "numeric", "total")
+
+    def __init__(self) -> None:
+        self.numeric = True
+        self.filled = 0  # cells that hold something (not empty / not a null marker)
+        self.count = 0
+        self.total = Decimal(0)
+        self.low: Decimal | None = None
+        self.high: Decimal | None = None
+
+    def add(self, cell: str, nulls: frozenset[str]) -> None:
+        text = cell.strip()
+        if text == "" or text in nulls:
+            return
+        self.filled += 1
+        if not self.numeric:
+            return
+        if len(text) > _MAX_NUMBER_CHARS or not _PLAIN_NUMBER.fullmatch(text):
+            self.numeric = False
+            return
+        value = Decimal(text)
+        self.count += 1
+        self.total = _EXACT.add(self.total, value)
+        if self.low is None or value < self.low:
+            self.low = value
+        if self.high is None or value > self.high:
+            self.high = value
+
+    def figures(self, name: str) -> dict[str, Any] | None:
+        if not self.numeric or self.count == 0 or self.count != self.filled:
+            return None
+        return {
+            "column": name,
+            "count": self.count,
+            "sum": _text(self.total),
+            "min": _text(self.low),
+            "max": _text(self.high),
+        }
+
+
+def _text(value: Decimal | None) -> str | None:
+    if value is None:
+        return None
+    with localcontext(_EXACT):
+        if value == value.to_integral_value():
+            return format(value.quantize(Decimal(1)), "f")
+        return format(value.normalize(), "f")
+
+
 @dataclass(frozen=True)
 class SampleNote:
     rows_in_file: int
@@ -42,6 +105,8 @@ class SampleNote:
     file_sha256: str
     file_bytes: int
     method: str = "seeded random sample: every data row had the same chance of being kept"
+    # exact figures of each all-numeric column over the whole file (see ``_Exact``); one pass, not re-counted
+    columns: tuple[dict[str, Any], ...] = ()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -51,6 +116,7 @@ class SampleNote:
             "file_sha256": self.file_sha256,
             "file_bytes": self.file_bytes,
             "method": self.method,
+            "columns": [dict(c) for c in self.columns],
         }
 
     def text(self) -> str:
@@ -157,6 +223,8 @@ def sample_csv(
         tuple[float, int, tuple[str, ...]]
     ] = []  # (-key, row number, fields): top = largest key
     kept_size = 0
+    exact = [_Exact() for _ in header]
+    nulls = frozenset(opts.na_values)
     rows = 0
     record_no = 0
     skipped = 0
@@ -179,6 +247,9 @@ def sample_csv(
         rows += 1
         if rows > MAX_SCAN_ROWS:
             raise LimitExceeded("max_scan_rows", f"more than {MAX_SCAN_ROWS} rows")
+        for acc, cell in zip(exact, fields, strict=True):
+            if acc.numeric:
+                acc.add(cell, nulls)
         key = rng.random()
         if len(heap) >= keep and key >= -heap[0][0]:
             joined = "".join(fields)
@@ -218,5 +289,8 @@ def sample_csv(
         seed=seed,
         file_sha256=counting.sha.hexdigest(),
         file_bytes=counting.count,
+        columns=tuple(
+            x for x in (a.figures(h) for h, a in zip(header, exact, strict=True)) if x is not None
+        ),
     )
     return Sampled(data, opts.model_copy(update={"encoding": "utf-8", "ragged": "error"}), note)

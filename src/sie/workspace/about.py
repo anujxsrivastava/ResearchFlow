@@ -299,7 +299,7 @@ def _a_column(text: str, p: ProfileResult, f: Facts) -> str | None:
         r"\b(?:tell me about|describe|what (?:is|are|does)|explain|details? (?:of|about)|info(?:rmation)? (?:on|about)|about|meaning of|means?)\b",
         text,
     ) and not re.search(
-        r"\b(?: by |average|sum|median|trend|count|rate|top|compare|predict|minimum|maximum)\b",
+        r"\b(?: by |average|avg|sum|total|totals|median|trend|count|rate|top|compare|predict|minimum|maximum|percent|percentage|share|ratio|correlat\w*|ausat|kitna|kitne|kul|yog)\b",
         " " + text + " ",
     ):
         return _describe_column(c, p)
