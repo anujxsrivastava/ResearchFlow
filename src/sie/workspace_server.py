@@ -8,8 +8,10 @@ strict Content-Security-Policy; the page's one inline script and style are allow
 Routes
   GET    /                       the page
   GET    /api/state              session view (JSON); {"loaded": false} when no file is loaded
-  POST   /api/upload?name=...    raw file bytes; a CSV beyond the normal limits is read in one bounded
-                                 pass and sampled (up to 2 GiB); replaces the session
+  POST   /api/upload?name=...[&sheet=...]
+                                 raw file bytes (CSV, .xlsx or .json; sheet = Excel only); a CSV beyond
+                                 the normal limits is read in one bounded pass and sampled (up to
+                                 2 GiB); replaces the session
   POST   /api/ask                {"text": "..."}  -> the step and the new state
   POST   /api/clean              {"step": {...}}  one approved cleaning step -> the step and the new state
   POST   /api/clean/undo         remove the last approved cleaning step
@@ -42,7 +44,7 @@ from importlib import resources
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
-from sie.datasets import DatasetError, Limits
+from sie.datasets import DatasetError, Limits, LoadOptions
 from sie.datasets.export import table_csv_bytes, table_xlsx_bytes
 from sie.workspace import Session, datatable, start_session
 from sie.workspace.pdf import build_pdf
@@ -364,6 +366,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         size = int(raw)
         name = safe_label(query.get("name", ["upload.csv"])[0])
+        sheet = safe_label(query["sheet"][0]) if query.get("sheet") else None
+        options = LoadOptions(sheet=sheet) if sheet and name.lower().endswith(".xlsx") else None
         if size > self.state.stream_limit:
             self._error(413, f"The file is larger than {self.state.stream_limit} bytes.")
             self.close_connection = True
@@ -373,7 +377,11 @@ class Handler(BaseHTTPRequestHandler):
         stream = _BodyStream(self.rfile, size)
         try:
             session = open_stream(
-                stream, name, limits=self.state.limits, max_stream_bytes=self.state.stream_limit
+                stream,
+                name,
+                options=options,
+                limits=self.state.limits,
+                max_stream_bytes=self.state.stream_limit,
             )
         except DatasetError as exc:
             if stream.remaining and not stream.exhausted:

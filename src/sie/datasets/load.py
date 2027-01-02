@@ -357,6 +357,20 @@ def _trim_row(values: list[Any]) -> list[Any]:
     return values[:end]
 
 
+def xlsx_sheets(data: bytes) -> list[str]:
+    """The titles of the visible sheets of an .xlsx file, in workbook order; empty when unreadable."""
+    from openpyxl import load_workbook
+
+    try:
+        book = load_workbook(io.BytesIO(data), read_only=True, data_only=True)
+    except Exception:  # noqa: BLE001 - openpyxl raises many types; the real load reports the error
+        return []
+    try:
+        return [s.title for s in book.worksheets if s.sheet_state == "visible"]
+    finally:
+        book.close()
+
+
 def _load_xlsx(
     data: bytes, options: LoadOptions, limits: Limits
 ) -> tuple[pd.DataFrame, list[dict[str, Any]]]:

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased — Excel and JSON in the browser, exact figures beside a sample (2027-01-02)
+From an outside review: the page only took CSV although the engine reads Excel and JSON, and on a sampled file a huge transaction could be missing with nothing to show it.
+- **The page now takes `.xlsx` and `.json`** (and `.tsv`/`.txt`). An Excel file reads its first visible sheet, says which ("Read automatically as: Excel sheet 'Sales' (other sheets not read: 'Costs')") and, with two or more visible sheets, shows a picker that re-reads the same file from the chosen sheet (`/api/upload?name=..&sheet=..`; hidden or unknown sheets are refused). Old `.xls`, PDF, Word, ZIP and images get a plain explanation.
+- **Exact whole-file figures for a sampled CSV.** The one sampling pass now also keeps, for every column whose cells are all plain numbers (no currency sign, thousands separator or exponent; empty cells and declared null markers are skipped), the count, exact decimal sum, minimum and maximum over every row. They show as two cards ("Total X, whole file", "Largest X, whole file"), and a total/average/minimum/maximum/count question on a sampled file adds "Whole file (N rows), exact from one pass and not re-counted a second way: sum of X = ...". The table itself stays the sample.
+- **A warning when the sample misses the biggest rows:** if the file holds a larger value than the sample, a finding says so with both figures and the whole-file total.
+- Honest limits: these whole-file figures come from one pass and nothing re-counts them (the stream is not kept), so they are shown as "counted once, not re-counted", never "verified". Only total/mean/min/max/count of a plain number column are covered; grouped results and charts on a sampled file are still sample-based. Excel/JSON files over the size limits are still refused (only CSV is sampled). A replay of a session does not record the chosen sheet.
+- Tests: `test_workspace_upload_formats_exact.py`; two browser tests in `test_workspace_guidance.py` (sheet picker; `.xls` refused); the old "not CSV" test now uses an `.xls` file.
+
 ## Unreleased — plain-language requests (2027-01-01)
 Found by an outside review (these five sentences were "Unsupported" or asked for a group): each now works and is independently checked.
 - **A total needs no group.** "What is the total revenue?", "Total revenue", "Sum revenue", "how much revenue", "Average unit price" now answer with one figure (rows, rows that hold the column, the figure). "Add 'by <column>' to split it." New operation `overall`.

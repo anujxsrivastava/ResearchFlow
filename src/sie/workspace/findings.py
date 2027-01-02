@@ -8,6 +8,7 @@ from typing import Any
 
 from sie.datasets.models import Dataset, OperationError, ProfileResult
 from sie.workspace import figs
+from sie.workspace.autoplan import _id_name, _name_rank
 from sie.workspace.autoplan import _numeric as _analysable_numbers
 from sie.workspace.cleaning import OUTLIER_K, _null, _numeric_values, fences
 from sie.workspace.figs import Figure
@@ -440,14 +441,61 @@ _RESULT = {
 }
 
 
+def sample_findings(
+    sample: dict[str, Any], profile: ProfileResult, file_sha256: str, b: _Builder
+) -> None:
+    """Say so when the whole file holds a larger value than the sample does: the sample then misses the
+    biggest rows, and a total computed on it is short. Compares the exact whole-file maximum (from the
+    sampling pass) with the sample's own maximum."""
+    from decimal import Decimal, InvalidOperation
+
+    by_name = {c.name: c for c in profile.column_profiles}
+    shown = 0
+    for col in sorted(
+        sample.get("columns") or [], key=lambda c: (_name_rank(c["column"]), c["column"])
+    ):
+        name, seen = col["column"], by_name.get(col["column"])
+        if seen is None or seen.max is None or _id_name(name) or shown >= 2:
+            continue
+        try:
+            file_max, sample_max = Decimal(col["max"]), Decimal(str(seen.max))
+        except (InvalidOperation, TypeError):
+            continue
+        if file_max <= sample_max:
+            continue
+        shown += 1
+        figures = [
+            figs.file_figure(
+                f"fmax_{shown}", float(file_max), label=f"largest {name} in the whole file",
+                file_sha256=file_sha256, decimals=figs.decimals_for(float(file_max)),
+            ),
+            figs.file_figure(
+                f"smax_{shown}", float(sample_max), label=f"largest {name} in the sample",
+                file_sha256=file_sha256, decimals=figs.decimals_for(float(sample_max)),
+            ),
+            figs.file_figure(
+                f"ftot_{shown}", float(Decimal(col["sum"])), label=f"total of {name} in the whole file",
+                file_sha256=file_sha256, decimals=figs.decimals_for(float(Decimal(col["sum"]))),
+            ),
+        ]  # fmt: skip
+        b.add(
+            "quality", "warning",
+            f"Column {{V:col}}: the largest value in the whole file is {{F:fmax_{shown}}}, but the largest in the sample is {{F:smax_{shown}}}, so the biggest rows are not in the sample. Totals here describe the sample only; the whole-file total is {{F:ftot_{shown}}} (one pass, not re-counted).",
+            "profile", figures, {"col": name},
+        )  # fmt: skip
+
+
 def build_findings(
     profile: ProfileResult,
     file_sha256: str,
     items: list[AnalysisItem],
     ds: Dataset | None = None,
+    sample: dict[str, Any] | None = None,
 ) -> list[Finding]:
     b = _Builder()
     quality_findings(profile, file_sha256, b)
+    if sample:
+        sample_findings(sample, profile, file_sha256, b)
     if ds is not None and profile.rows:
         data_findings(ds, profile, file_sha256, b)
     for item in items:

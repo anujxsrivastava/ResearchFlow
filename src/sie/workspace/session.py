@@ -294,25 +294,54 @@ class Session:
             analysis_id=item.planned.id,
         )  # fmt: skip
 
-    @staticmethod
-    def _answer(plan: Plan, table: Any, status: str) -> str:
-        """The interpretation, plus the asked-about value's own figure once the table is verified."""
-        if not plan.focus or status != "verified" or "share_pct" not in table.columns:
-            return plan.interpretation
-        first = table.columns[0]
-        want = " ".join(plan.focus.split()).casefold()
-        for _, row in table.iterrows():
-            if (
-                " ".join(str(row[first]).split()).casefold() == want
-                and row["share_pct"] is not None
-            ):
-                measure = plan.spec.measure
-                return (
-                    f"{row[first]}: {float(row['share_pct']):.1f}% of the total {measure} "
-                    f"({row[f'{measure}:sum']:g} of {table[f'{measure}:sum'].astype(float).sum():g}). "
-                    + plan.interpretation
-                )
-        return plan.interpretation
+    def _answer(self, plan: Plan, table: Any, status: str) -> str:
+        """The interpretation, plus the asked-about value's own figure once the table is verified, and
+        for a sampled file the exact whole-file figure beside a total computed on the sample."""
+        text = plan.interpretation
+        if status == "verified" and plan.focus and "share_pct" in table.columns:
+            first = table.columns[0]
+            want = " ".join(plan.focus.split()).casefold()
+            for _, row in table.iterrows():
+                if (
+                    " ".join(str(row[first]).split()).casefold() == want
+                    and row["share_pct"] is not None
+                ):
+                    measure = plan.spec.measure
+                    text = (
+                        f"{row[first]}: {float(row['share_pct']):.1f}% of the total {measure} "
+                        f"({row[f'{measure}:sum']:g} of "
+                        f"{table[f'{measure}:sum'].astype(float).sum():g}). {text}"
+                    )
+                    break
+        return text + self._whole_file_note(plan)
+
+    def _whole_file_note(self, plan: Plan) -> str:
+        """For a sampled file and a plain total/average/min/max/count, the exact whole-file figure."""
+        sample = self.workspace.sample
+        if not sample or plan.spec.op != "overall":
+            return ""
+        column, function = plan.spec.metric.rsplit(":", 1)
+        exact = next((c for c in sample.get("columns") or [] if c["column"] == column), None)
+        if exact is None:
+            return ""
+        whole = {
+            "sum": exact["sum"],
+            "min": exact["min"],
+            "max": exact["max"],
+            "count": exact["count"],
+        }
+        if function == "mean":
+            from decimal import Decimal
+
+            whole["mean"] = f"{Decimal(exact['sum']) / Decimal(exact['count']):.6f}".rstrip(
+                "0"
+            ).rstrip(".")
+        if function not in whole:
+            return ""
+        return (
+            f" Whole file ({sample['rows_in_file']:,} rows), exact from one pass and not re-counted a "
+            f"second way: {function} of {column} = {whole[function]}. The table above is the sample."
+        )
 
     def _run(self, request: str, plan: Plan) -> Step:
         ws = self.workspace

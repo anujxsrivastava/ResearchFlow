@@ -97,7 +97,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
 </style>
 </head>
 <body>
-<input id="file" type="file" accept=".csv,text/csv" class="sr">
+<input id="file" type="file" accept=".csv,.tsv,.txt,.xlsx,.json,text/csv" class="sr">
 <header class="top"><div class="wrap barrow">
   <div class="brand">ANALYSIS <i>WORKSPACE</i></div>
   <nav id="tabs" role="tablist" aria-label="Sections" hidden>
@@ -116,8 +116,8 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
 
 <div id="start" class="wrap hero">
   <h1>Look into your data</h1>
-  <p>Drop a CSV file and get key figures, charts, a clean-up you approve step by step, simple predictions and a report. Every number is recalculated a second, independent way before it is shown or exported. Your file stays on this computer.</p>
-  <label class="drop" id="drop" for="file"><b>Drop a CSV file here, or choose one</b><span class="mut">The file is read on this computer only (this app runs locally).</span></label>
+  <p>Drop a CSV, Excel (.xlsx) or JSON file and get key figures, charts, a clean-up you approve step by step, simple predictions and a report. Every number is recalculated a second, independent way before it is shown or exported. Your file stays on this computer.</p>
+  <label class="drop" id="drop" for="file"><b>Drop a CSV, Excel or JSON file here, or choose one</b><span class="mut">The file is read on this computer only (this app runs locally).</span></label>
   <h2 class="sm mut hs">Or try an example (made-up data)</h2>
   <div id="samples" class="samples"></div>
 </div>
@@ -125,6 +125,7 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
 <main id="work" class="wrap" hidden>
   <div class="strip" id="strip"></div>
   <p id="srcinfo" class="mut sm" aria-live="polite">No file loaded.</p>
+  <p id="sheetrow" class="mut sm" hidden><label for="sheetpick">Excel sheet to read: </label><select id="sheetpick"></select></p>
   <div id="sample" class="msg ask" hidden></div>
   <div class="askbar">
     <form id="askform" class="row" autocomplete="off">
@@ -778,6 +779,9 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
     $("start").hidden = true; $("work").hidden = false; $("tabs").hidden = false; $("del").hidden = false;
     var sb = $("sample"); sb.hidden = !state.sample; sb.textContent = state.sample ? state.sample.text : "";
     $("srcinfo").textContent = state.source.name + " - " + state.source.rows + " rows, " + state.source.columns + " columns" + (state.source.read_as && state.source.read_as.length ? ". Read automatically as: " + state.source.read_as.join("; ") + "." : "");
+    var sheets = state.source.sheets || [], pick = $("sheetpick"); clear(pick);
+    $("sheetrow").hidden = sheets.length < 2;
+    sheets.forEach(function (t) { var o = el("option", { value: t, text: t }); if (t === state.source.sheet) o.selected = true; pick.appendChild(o); });
     var verified = state.analyses.filter(function (a) { return a.exportable; }).length;
     var strip = $("strip"); clear(strip);
     strip.appendChild(stat("rows in the working copy", state.cleaning.rows_now));
@@ -1134,25 +1138,28 @@ ul.flat{margin:0;padding-left:1.1rem}ul.flat li{margin:.15rem 0}
     if (!r.ok) {
       var why = r.json.error || "The upload failed.";
       if (r.status === 413) why = "This file is bigger than the tool can read. Try a smaller export, or the first part of the file. (" + why + ")";
-      else if (r.status === 422) why += " Check that it is a plain CSV (comma-separated text) with a header row.";
+      else if (r.status === 422) why += " Check that it is a CSV (comma-separated text) with a header row, an .xlsx workbook or a JSON list of records.";
       say("error", why); return;
     }
     say("ok", "Loaded."); $("answer").textContent = ""; skipped = {}; renderAll(r.json); showTab("overview");
   }
-  function upload(f) {
+  var lastFile = null;
+  function upload(f, sheet) {
     if (!f) return;
-    if (/\.(xlsx?|json|pdf|docx?|zip|png|jpe?g)$/i.test(f.name)) {
-      say("error", "This tool reads CSV files, and \"" + f.name + "\" is not one. In Excel or Google Sheets choose File > Save as / Download > CSV, then drop that file here.");
+    if (/\.(xls|pdf|docx?|zip|png|jpe?g)$/i.test(f.name)) {
+      say("error", "This tool reads CSV, Excel (.xlsx) and JSON files, and \"" + f.name + "\" is none of them. In Excel choose File > Save as > Excel Workbook (.xlsx) or CSV, then drop that file here.");
       return;
     }
+    lastFile = f;
     say("", "Reading " + f.name + "...");
-    api("POST", "/api/upload?name=" + encodeURIComponent(f.name), f, { "Content-Type": "application/octet-stream" }).then(loaded).catch(function () { say("error", "The tool stopped answering. If you closed the window that runs it, start it again (sie workspace serve) and reload this page."); });
+    api("POST", "/api/upload?name=" + encodeURIComponent(f.name) + (sheet ? "&sheet=" + encodeURIComponent(sheet) : ""), f, { "Content-Type": "application/octet-stream" }).then(loaded).catch(function () { say("error", "The tool stopped answering. If you closed the window that runs it, start it again (sie workspace serve) and reload this page."); });
   }
-  $("file").addEventListener("change", function () { var f = this.files[0]; this.value = ""; upload(f); });
+  $("file").addEventListener("change", function () { var f = this.files[0]; this.value = ""; upload(f, null); });
+  $("sheetpick").addEventListener("change", function () { if (lastFile && this.value) upload(lastFile, this.value); });
   var drop = $("drop");
   ["dragenter", "dragover"].forEach(function (ev) { drop.addEventListener(ev, function (e) { e.preventDefault(); drop.classList.add("over"); }); });
   ["dragleave", "drop"].forEach(function (ev) { drop.addEventListener(ev, function () { drop.classList.remove("over"); }); });
-  drop.addEventListener("drop", function (e) { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) upload(e.dataTransfer.files[0]); });
+  drop.addEventListener("drop", function (e) { e.preventDefault(); if (e.dataTransfer && e.dataTransfer.files.length) upload(e.dataTransfer.files[0], null); });
   window.addEventListener("dragover", function (e) { e.preventDefault(); });
   window.addEventListener("drop", function (e) { e.preventDefault(); });
   $("del").addEventListener("click", function () {
