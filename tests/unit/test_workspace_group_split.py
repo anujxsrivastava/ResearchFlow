@@ -79,7 +79,7 @@ def test_models_are_ranked_by_roc_auc_and_a_signal_free_file_is_called_a_coin_fl
 def test_a_regression_is_still_ranked_by_rmse():
     rng = np.random.RandomState(0)
     df = pd.DataFrame({"a": rng.normal(size=200)})
-    df["y"] = df["a"] * 2 + rng.normal(size=200) * 0.1
+    df["y"] = df["a"] * 2 + rng.normal(size=200) * 0.5  # clear of the 0.999 "derived" threshold
     m = _model(df.to_csv(index=False).encode(), "Predict y")
     assert m["evaluation"]["selection_metric"].startswith("RMSE")
 
